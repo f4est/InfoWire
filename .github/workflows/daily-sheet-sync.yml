@@ -33,5 +33,5 @@ jobs:
         env:
           FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
           GOOGLE_SERVICE_ACCOUNT_JSON: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_JSON }}
-          GOOGLE_SHEET_ID: '1jLMBTDSfWqem3b1jXc0EQZnjwGkroBJp9j3HPztCTNc'
+          GOOGLE_SHEET_ID: ${{ secrets.GOOGLE_SHEET_ID || '1jLMBTDSfWqem3b1jXc0EQZnjwGkroBJp9j3HPztCTNc' }}
         run: npm run sync
