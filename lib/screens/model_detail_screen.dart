@@ -44,6 +44,11 @@ class ModelDetailScreen extends StatelessWidget {
                   );
                 },
               ),
+              IconButton(
+                tooltip: 'Удалить',
+                icon: const Icon(Icons.delete_outline),
+                onPressed: () => _confirmDelete(context, current),
+              ),
             ],
           ),
           body: ListView(
@@ -127,16 +132,68 @@ class ModelDetailScreen extends StatelessWidget {
                   ),
                 ),
               ],
-              const SizedBox(height: 24),
-              Text(
-                'ID: ${current.docId} • Источник: ${current.source}',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
             ],
           ),
         );
       },
     );
+  }
+
+  Future<void> _confirmDelete(BuildContext context, CarModel current) async {
+    final pinCtrl = TextEditingController();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Удалить модель?'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('«${current.displayTitle}» будет удалена из базы.'),
+            const SizedBox(height: 12),
+            TextField(
+              controller: pinCtrl,
+              obscureText: true,
+              keyboardType: TextInputType.number,
+              autofocus: true,
+              decoration: const InputDecoration(
+                labelText: 'Код подтверждения',
+                border: OutlineInputBorder(),
+                isDense: true,
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () {
+              if (pinCtrl.text.trim() == '2525') {
+                Navigator.pop(ctx, true);
+              } else {
+                ScaffoldMessenger.of(ctx).showSnackBar(
+                  const SnackBar(content: Text('Неверный код')),
+                );
+              }
+            },
+            child: const Text('Удалить'),
+          ),
+        ],
+      ),
+    );
+    pinCtrl.dispose();
+
+    if (confirmed != true || !context.mounted) return;
+    final err = await appState.deleteModel(current.docId);
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(err ?? 'Модель удалена')),
+    );
+    Navigator.pop(context);
   }
 
   void _openFullScreenPhoto(BuildContext context, String url) {

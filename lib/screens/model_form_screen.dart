@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import '../models/car_model.dart';
@@ -33,9 +34,9 @@ class _ModelFormScreenState extends State<ModelFormScreen> {
   late final TextEditingController _fuelPumpCtrl;
   late final TextEditingController _plusCtrl;
   late final TextEditingController _minusCtrl;
-  late final TextEditingController _photoUrlCtrl;
   late final TextEditingController _notesCtrl;
 
+  String _photoUrl = '';
   bool _isUploadingPhoto = false;
   bool _isSaving = false;
 
@@ -51,7 +52,7 @@ class _ModelFormScreenState extends State<ModelFormScreen> {
     _fuelPumpCtrl = TextEditingController(text: c?.fuelPump.raw ?? '');
     _plusCtrl = TextEditingController(text: c?.plus.raw ?? '');
     _minusCtrl = TextEditingController(text: c?.minus.raw ?? '');
-    _photoUrlCtrl = TextEditingController(text: c?.photoUrl ?? '');
+    _photoUrl = c?.photoUrl ?? '';
     _notesCtrl = TextEditingController(text: c?.notes ?? '');
   }
 
@@ -65,7 +66,6 @@ class _ModelFormScreenState extends State<ModelFormScreen> {
     _fuelPumpCtrl.dispose();
     _plusCtrl.dispose();
     _minusCtrl.dispose();
-    _photoUrlCtrl.dispose();
     _notesCtrl.dispose();
     super.dispose();
   }
@@ -83,7 +83,7 @@ class _ModelFormScreenState extends State<ModelFormScreen> {
         uploadPreset: cfg.uploadPreset,
       );
       if (!mounted) return;
-      _photoUrlCtrl.text = url;
+      _photoUrl = url;
       setState(() {});
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Фото сжато и загружено')),
@@ -122,7 +122,7 @@ class _ModelFormScreenState extends State<ModelFormScreen> {
       plus: WireField.fromRaw(_plusCtrl.text),
       minus: WireField.fromRaw(_minusCtrl.text),
       side: WireField.fromRaw(_sideCtrl.text),
-      photoUrl: _photoUrlCtrl.text.trim(),
+      photoUrl: _photoUrl.trim(),
       notes: _notesCtrl.text.trim(),
       isManuallyEdited: true,
       source: widget.existingCar?.source ?? 'app',
@@ -282,14 +282,31 @@ class _ModelFormScreenState extends State<ModelFormScreen> {
                 padding: EdgeInsets.symmetric(vertical: 8),
                 child: LinearProgressIndicator(),
               ),
-            const SizedBox(height: 10),
-            TextFormField(
-              controller: _photoUrlCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Ссылка на фото (Cloudinary / URL)',
-                border: OutlineInputBorder(),
+            if (_photoUrl.trim().isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Stack(
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: CachedNetworkImage(
+                      imageUrl: _photoUrl,
+                      height: 160,
+                      width: double.infinity,
+                      fit: BoxFit.cover,
+                    ),
+                  ),
+                  Positioned(
+                    top: 6,
+                    right: 6,
+                    child: IconButton.filled(
+                      tooltip: 'Удалить фото',
+                      onPressed: () => setState(() => _photoUrl = ''),
+                      icon: const Icon(Icons.close, size: 18),
+                    ),
+                  ),
+                ],
               ),
-            ),
+            ],
             const SizedBox(height: 12),
             TextFormField(
               controller: _notesCtrl,

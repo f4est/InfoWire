@@ -139,6 +139,23 @@ class FirestoreSyncService {
     }
   }
 
+  /// Deletes a model document from Firestore.
+  Future<String?> deleteModel(String docId) async {
+    if (!_firebaseReady) {
+      final ok = await initFirebase();
+      if (!ok) return 'Firebase не настроен';
+    }
+    try {
+      await FirebaseFirestore.instance
+          .collection(_collection)
+          .doc(docId)
+          .delete();
+      return null;
+    } catch (e) {
+      return 'Ошибка удаления из Firestore: $e';
+    }
+  }
+
   Future<List<SyncLogEntry>> fetchSyncLogs({int limit = 15}) async {
     if (!_firebaseReady) {
       final ok = await initFirebase();

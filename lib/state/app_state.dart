@@ -93,6 +93,14 @@ class AppState extends ChangeNotifier {
     return err;
   }
 
+  Future<String?> deleteModel(String docId) async {
+    _allModels.removeWhere((m) => m.docId == docId);
+    _rebuildDerivedState();
+    notifyListeners();
+    await cacheService.saveCachedModels(_allModels);
+    return syncService.deleteModel(docId);
+  }
+
   void setSearchQuery(String query) {
     _searchQuery = query;
     _applyFilters();
