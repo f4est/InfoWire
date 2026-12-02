@@ -1,20 +1,44 @@
 import 'package:flutter/foundation.dart';
 import '../models/car_model.dart';
+import '../services/brand_logo_service.dart';
 import '../services/firestore_sync_service.dart';
 import '../services/local_cache_service.dart';
 import '../utils/normalizer.dart';
 
+enum SortMode {
+  nameAsc,
+  nameDesc,
+  newestFirst,
+  oldestFirst,
+}
+
 class AppState extends ChangeNotifier {
   final LocalCacheService cacheService;
   final FirestoreSyncService syncService;
+  final BrandLogoService brandLogoService = BrandLogoService();
 
   List<CarModel> _allModels = [];
   List<CarModel> _filteredModels = [];
   List<String> _brands = [];
+  Map<String, String> _brandLogos = {};
 
   String _searchQuery = '';
-  String? _selectedBrand;
-  String? _selectedSide;
+  SortMode _sortMode = SortMode.nameAsc;
+
+  // Multi-select include/exclude filters
+  Set<String> _selectedBrands = {};
+  bool _excludeBrands = false;
+
+  Set<String> _selectedSides = {};
+  bool _excludeSides = false;
+
+  int _minAvailableYear = 1990;
+  int _maxAvailableYear = DateTime.now().year + 1;
+  int? _filterYearStart;
+  int? _filterYearEnd;
+  bool _excludeYearRange = false;
+  bool _includeWithoutYear = true;
+
   bool _onlyWithPhoto = false;
 
   bool _isInitialLoading = true;
@@ -29,11 +53,27 @@ class AppState extends ChangeNotifier {
 
   List<CarModel> get filteredModels => _filteredModels;
   List<CarModel> get allModels => _allModels;
+  List<CarModel> get incompleteModels =>
+      _allModels.where((m) => m.isIncomplete).toList();
   List<String> get brands => _brands;
+  Map<String, String> get brandLogos => _brandLogos;
 
   String get searchQuery => _searchQuery;
-  String? get selectedBrand => _selectedBrand;
-  String? get selectedSide => _selectedSide;
+  SortMode get sortMode => _sortMode;
+
+  Set<String> get selectedBrands => _selectedBrands;
+  bool get excludeBrands => _excludeBrands;
+
+  Set<String> get selectedSides => _selectedSides;
+  bool get excludeSides => _excludeSides;
+
+  int get minAvailableYear => _minAvailableYear;
+  int get maxAvailableYear => _maxAvailableYear;
+  int? get filterYearStart => _filterYearStart;
+  int? get filterYearEnd => _filterYearEnd;
+  bool get excludeYearRange => _excludeYearRange;
+  bool get includeWithoutYear => _includeWithoutYear;
+
   bool get onlyWithPhoto => _onlyWithPhoto;
 
   bool get isInitialLoading => _isInitialLoading;
@@ -41,14 +81,26 @@ class AppState extends ChangeNotifier {
   int get lastSyncMillis => _lastSyncMillis;
   String? get lastSyncError => _lastSyncError;
 
+  int get activeFilterCount {
+    int count = 0;
+    if (_selectedBrands.isNotEmpty) count++;
+    if (_selectedSides.isNotEmpty) count++;
+    if (_filterYearStart != null || _filterYearEnd != null) count++;
+    if (_onlyWithPhoto) count++;
+    return count;
+  }
+
+  String resolveBrandLogo(String brand) =>
+      brandLogoService.resolveLogoUrl(brand, _brandLogos);
+
   Future<void> init() async {
     _allModels = await cacheService.loadCachedModels();
+    _brandLogos = await brandLogoService.loadCachedLogos();
     _lastSyncMillis = await cacheService.getLastSyncMillis();
     _rebuildDerivedState();
     _isInitialLoading = false;
     notifyListeners();
 
-    // Pull latest changes from Firestore in the background
     await syncNow(silent: true);
   }
 
@@ -63,6 +115,10 @@ class AppState extends ChangeNotifier {
       forceFull: forceFull,
     );
 
+    if (syncService.isFirebaseReady) {
+      _brandLogos = await brandLogoService.fetchFromFirestore();
+    }
+
     _allModels = result.models;
     _lastSyncMillis = await cacheService.getLastSyncMillis();
     _lastSyncError = result.error;
@@ -72,25 +128,24 @@ class AppState extends ChangeNotifier {
     return result.updatedCount;
   }
 
+  Future<void> saveBrandLogo(String brand, String photoUrl) async {
+    await brandLogoService.saveBrandLogo(brand, photoUrl);
+    _brandLogos[normalizeText(brand)] = photoUrl;
+    notifyListeners();
+  }
+
   Future<String?> saveModel(CarModel model) async {
-    // Optimistic local update for instant responsiveness
     final idx = _allModels.indexWhere((m) => m.docId == model.docId);
     if (idx >= 0) {
       _allModels[idx] = model;
     } else {
       _allModels.add(model);
     }
-    _allModels.sort((a, b) {
-      final bCmp = a.brandNormalized.compareTo(b.brandNormalized);
-      if (bCmp != 0) return bCmp;
-      return a.modelNormalized.compareTo(b.modelNormalized);
-    });
     _rebuildDerivedState();
     notifyListeners();
     await cacheService.saveCachedModels(_allModels);
 
-    final err = await syncService.upsertModel(model);
-    return err;
+    return syncService.upsertModel(model);
   }
 
   Future<String?> deleteModel(String docId) async {
@@ -107,14 +162,32 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  void setBrandFilter(String? brand) {
-    _selectedBrand = (_selectedBrand == brand) ? null : brand;
+  void setSortMode(SortMode mode) {
+    _sortMode = mode;
     _applyFilters();
     notifyListeners();
   }
 
-  void setSideFilter(String? side) {
-    _selectedSide = (_selectedSide == side) ? null : side;
+  void applyFilters({
+    required Set<String> selectedBrands,
+    required bool excludeBrands,
+    required Set<String> selectedSides,
+    required bool excludeSides,
+    required int? yearStart,
+    required int? yearEnd,
+    required bool excludeYearRange,
+    required bool includeWithoutYear,
+    required bool onlyWithPhoto,
+  }) {
+    _selectedBrands = Set<String>.from(selectedBrands);
+    _excludeBrands = excludeBrands;
+    _selectedSides = Set<String>.from(selectedSides);
+    _excludeSides = excludeSides;
+    _filterYearStart = yearStart;
+    _filterYearEnd = yearEnd;
+    _excludeYearRange = excludeYearRange;
+    _includeWithoutYear = includeWithoutYear;
+    _onlyWithPhoto = onlyWithPhoto;
     _applyFilters();
     notifyListeners();
   }
@@ -127,8 +200,14 @@ class AppState extends ChangeNotifier {
 
   void clearFilters() {
     _searchQuery = '';
-    _selectedBrand = null;
-    _selectedSide = null;
+    _selectedBrands = {};
+    _excludeBrands = false;
+    _selectedSides = {};
+    _excludeSides = false;
+    _filterYearStart = null;
+    _filterYearEnd = null;
+    _excludeYearRange = false;
+    _includeWithoutYear = true;
     _onlyWithPhoto = false;
     _applyFilters();
     notifyListeners();
@@ -136,24 +215,100 @@ class AppState extends ChangeNotifier {
 
   void _rebuildDerivedState() {
     final brandSet = <String>{};
+    int minY = 2030;
+    int maxY = 1980;
+    bool foundAnyYear = false;
+
     for (final m in _allModels) {
       if (m.brand.trim().isNotEmpty) brandSet.add(m.brand.trim());
+      final yr = m.yearRange;
+      if (yr != null) {
+        foundAnyYear = true;
+        if (yr.min < minY) minY = yr.min;
+        if (yr.max > maxY) maxY = yr.max;
+      }
     }
-    _brands = brandSet.toList()..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+
+    _brands = brandSet.toList()
+      ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+
+    if (foundAnyYear && minY <= maxY) {
+      _minAvailableYear = minY;
+      _maxAvailableYear = maxY;
+    } else {
+      _minAvailableYear = 1995;
+      _maxAvailableYear = DateTime.now().year + 1;
+    }
+
     _applyFilters();
   }
 
   void _applyFilters() {
     final normQuery = normalizeText(_searchQuery);
-    final normBrand = _selectedBrand != null ? normalizeText(_selectedBrand) : null;
-    final normSide = _selectedSide != null ? normalizeText(_selectedSide) : null;
 
-    _filteredModels = _allModels.where((m) {
-      if (normBrand != null && m.brandNormalized != normBrand) return false;
-      if (normSide != null && !m.side.normalized.contains(normSide)) return false;
+    final list = _allModels.where((m) {
+      // Brand include / exclude
+      if (_selectedBrands.isNotEmpty) {
+        final match = _selectedBrands.contains(m.brandNormalized);
+        if (_excludeBrands && match) return false;
+        if (!_excludeBrands && !match) return false;
+      }
+
+      // Side include / exclude
+      if (_selectedSides.isNotEmpty) {
+        final sideText = m.side.normalized;
+        final match = _selectedSides.any((token) => sideText.contains(token));
+        if (_excludeSides && match) return false;
+        if (!_excludeSides && !match) return false;
+      }
+
+      // Year range include / exclude
+      if (_filterYearStart != null && _filterYearEnd != null) {
+        final yr = m.yearRange;
+        if (yr == null) {
+          if (!_includeWithoutYear) return false;
+        } else {
+          final overlaps =
+              yr.max >= _filterYearStart! && yr.min <= _filterYearEnd!;
+          if (_excludeYearRange && overlaps) return false;
+          if (!_excludeYearRange && !overlaps) return false;
+        }
+      }
+
       if (_onlyWithPhoto && !m.hasPhoto) return false;
       if (normQuery.isNotEmpty && !m.matchesQuery(normQuery)) return false;
       return true;
     }).toList();
+
+    list.sort((a, b) {
+      switch (_sortMode) {
+        case SortMode.nameAsc:
+          final bCmp = a.brandNormalized.compareTo(b.brandNormalized);
+          if (bCmp != 0) return bCmp;
+          final mCmp = a.modelNormalized.compareTo(b.modelNormalized);
+          if (mCmp != 0) return mCmp;
+          return a.yearNormalized.compareTo(b.yearNormalized);
+        case SortMode.nameDesc:
+          final bCmp = b.brandNormalized.compareTo(a.brandNormalized);
+          if (bCmp != 0) return bCmp;
+          final mCmp = b.modelNormalized.compareTo(a.modelNormalized);
+          if (mCmp != 0) return mCmp;
+          return b.yearNormalized.compareTo(a.yearNormalized);
+        case SortMode.newestFirst:
+          final tA = a.createdAtMillis > 0 ? a.createdAtMillis : a.updatedAtMillis;
+          final tB = b.createdAtMillis > 0 ? b.createdAtMillis : b.updatedAtMillis;
+          final cmp = tB.compareTo(tA);
+          if (cmp != 0) return cmp;
+          return a.brandNormalized.compareTo(b.brandNormalized);
+        case SortMode.oldestFirst:
+          final tA = a.createdAtMillis > 0 ? a.createdAtMillis : a.updatedAtMillis;
+          final tB = b.createdAtMillis > 0 ? b.createdAtMillis : b.updatedAtMillis;
+          final cmp = tA.compareTo(tB);
+          if (cmp != 0) return cmp;
+          return a.brandNormalized.compareTo(b.brandNormalized);
+      }
+    });
+
+    _filteredModels = list;
   }
 }

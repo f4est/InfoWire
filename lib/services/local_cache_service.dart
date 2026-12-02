@@ -10,6 +10,8 @@ class LocalCacheService {
   static const _keyGithubRepo = 'github_repo';
   static const _keyCloudinaryCloud = 'cloudinary_cloud_name';
   static const _keyCloudinaryPreset = 'cloudinary_upload_preset';
+  static const _keyNightAutoUpdate = 'night_auto_update';
+  static const _keyLastNightCheckDay = 'last_night_check_day';
 
   Future<File> _getCacheFile() async {
     final dir = await getApplicationDocumentsDirectory();
@@ -92,5 +94,25 @@ class LocalCacheService {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_keyCloudinaryCloud, cloudName.trim());
     await prefs.setString(_keyCloudinaryPreset, uploadPreset.trim());
+  }
+
+  Future<bool> getNightAutoUpdate() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_keyNightAutoUpdate) ?? true;
+  }
+
+  Future<void> setNightAutoUpdate(bool enabled) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_keyNightAutoUpdate, enabled);
+  }
+
+  Future<String> getLastNightCheckDay() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(_keyLastNightCheckDay) ?? '';
+  }
+
+  Future<void> setLastNightCheckDay(String dayKey) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_keyLastNightCheckDay, dayKey);
   }
 }

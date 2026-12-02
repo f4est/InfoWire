@@ -32,6 +32,7 @@ class _ModelFormScreenState extends State<ModelFormScreen> {
   late final TextEditingController _sideCtrl;
   late final TextEditingController _starterCtrl;
   late final TextEditingController _fuelPumpCtrl;
+  late final TextEditingController _ignitionCtrl;
   late final TextEditingController _plusCtrl;
   late final TextEditingController _minusCtrl;
   late final TextEditingController _notesCtrl;
@@ -50,6 +51,7 @@ class _ModelFormScreenState extends State<ModelFormScreen> {
     _sideCtrl = TextEditingController(text: c?.side.raw ?? '');
     _starterCtrl = TextEditingController(text: c?.starter.raw ?? '');
     _fuelPumpCtrl = TextEditingController(text: c?.fuelPump.raw ?? '');
+    _ignitionCtrl = TextEditingController(text: c?.ignition.raw ?? '');
     _plusCtrl = TextEditingController(text: c?.plus.raw ?? '');
     _minusCtrl = TextEditingController(text: c?.minus.raw ?? '');
     _photoUrl = c?.photoUrl ?? '';
@@ -64,6 +66,7 @@ class _ModelFormScreenState extends State<ModelFormScreen> {
     _sideCtrl.dispose();
     _starterCtrl.dispose();
     _fuelPumpCtrl.dispose();
+    _ignitionCtrl.dispose();
     _plusCtrl.dispose();
     _minusCtrl.dispose();
     _notesCtrl.dispose();
@@ -119,6 +122,7 @@ class _ModelFormScreenState extends State<ModelFormScreen> {
       yearNormalized: keyInfo.normYear,
       starter: WireField.fromRaw(_starterCtrl.text),
       fuelPump: WireField.fromRaw(_fuelPumpCtrl.text),
+      ignition: WireField.fromRaw(_ignitionCtrl.text),
       plus: WireField.fromRaw(_plusCtrl.text),
       minus: WireField.fromRaw(_minusCtrl.text),
       side: WireField.fromRaw(_sideCtrl.text),
@@ -126,6 +130,8 @@ class _ModelFormScreenState extends State<ModelFormScreen> {
       notes: _notesCtrl.text.trim(),
       isManuallyEdited: true,
       source: widget.existingCar?.source ?? 'app',
+      createdAtMillis: widget.existingCar?.createdAtMillis ??
+          DateTime.now().millisecondsSinceEpoch,
       updatedAtMillis: DateTime.now().millisecondsSinceEpoch,
     );
 
@@ -208,10 +214,12 @@ class _ModelFormScreenState extends State<ModelFormScreen> {
             const SizedBox(height: 6),
             Wrap(
               spacing: 8,
+              runSpacing: 4,
               children: [
                 'левый порог',
                 'правый порог',
                 'за блоком предохранителей',
+                'на замке зажигания',
               ]
                   .map(
                     (preset) => ActionChip(
@@ -234,6 +242,14 @@ class _ModelFormScreenState extends State<ModelFormScreen> {
               controller: _fuelPumpCtrl,
               decoration: const InputDecoration(
                 labelText: 'Провод бензонасоса',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 12),
+            TextFormField(
+              controller: _ignitionCtrl,
+              decoration: const InputDecoration(
+                labelText: 'Провод зажигания',
                 border: OutlineInputBorder(),
               ),
             ),

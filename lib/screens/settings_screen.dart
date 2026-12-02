@@ -17,6 +17,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final _updateService = AppUpdateService();
 
   String _appVersion = '...';
+  bool _nightAutoUpdate = true;
   bool _checkingUpdate = false;
   bool _downloadingApk = false;
   double _downloadProgress = 0;
@@ -34,8 +35,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _loadInitial() async {
     final version = await _updateService.getCurrentVersion();
+    final night = await widget.appState.cacheService.getNightAutoUpdate();
     if (!mounted) return;
-    setState(() => _appVersion = version);
+    setState(() {
+      _appVersion = version;
+      _nightAutoUpdate = night;
+    });
     await _loadSyncLogs();
   }
 
@@ -143,7 +148,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         'Текущая версия: $_appVersion',
                         style: const TextStyle(fontWeight: FontWeight.w500),
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 6),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        dense: true,
+                        title: const Text('Ночная автопроверка (23:00–06:00)'),
+                        subtitle: const Text(
+                          'Автоматически проверять и готовить обновление ночью',
+                        ),
+                        value: _nightAutoUpdate,
+                        onChanged: (v) async {
+                          setState(() => _nightAutoUpdate = v);
+                          await widget.appState.cacheService.setNightAutoUpdate(v);
+                        },
+                      ),
+                      const SizedBox(height: 8),
                       FilledButton.icon(
                         onPressed: _checkingUpdate ? null : _checkAppUpdate,
                         icon: _checkingUpdate

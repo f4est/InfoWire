@@ -1,6 +1,7 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import '../models/car_model.dart';
+import '../utils/wire_colors.dart';
 
 class CarCard extends StatelessWidget {
   final CarModel car;
@@ -17,11 +18,12 @@ class CarCard extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
 
-    final wireParts = <String>[
-      if (car.starter.isNotEmpty) 'Ст: ${car.starter.raw}',
-      if (car.fuelPump.isNotEmpty) 'Бн: ${car.fuelPump.raw}',
-      if (car.plus.isNotEmpty) '+: ${car.plus.raw}',
-      if (car.minus.isNotEmpty) '-: ${car.minus.raw}',
+    final wireEntries = <({String label, WireField field})>[
+      if (car.starter.isNotEmpty) (label: 'Ст', field: car.starter),
+      if (car.fuelPump.isNotEmpty) (label: 'Бн', field: car.fuelPump),
+      if (car.ignition.isNotEmpty) (label: 'Заж', field: car.ignition),
+      if (car.plus.isNotEmpty) (label: '+', field: car.plus),
+      if (car.minus.isNotEmpty) (label: '-', field: car.minus),
     ];
 
     return Card(
@@ -29,7 +31,7 @@ class CarCard extends StatelessWidget {
       elevation: 0,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
-        side: BorderSide(color: colors.outlineVariant.withValues(alpha: 0.6)),
+        side: BorderSide(color: colors.outlineVariant.withValues(alpha: 0.45)),
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(14),
@@ -39,7 +41,7 @@ class CarCard extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _CarThumbnail(photoUrl: car.photoUrl, brand: car.brand),
+              _CarThumbnail(photoUrl: car.photoUrl),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -105,15 +107,71 @@ class CarCard extends StatelessWidget {
                         ],
                       ),
                     ],
-                    if (wireParts.isNotEmpty) ...[
-                      const SizedBox(height: 5),
-                      Text(
-                        wireParts.join(' • '),
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: colors.onSurfaceVariant,
+                    if (wireEntries.isNotEmpty) ...[
+                      const SizedBox(height: 6),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        children: wireEntries.take(3).map((e) {
+                          final dots = detectWireColors(e.field.raw);
+                          return Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: colors.surfaceContainerHighest.withValues(alpha: 0.7),
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                if (dots.isNotEmpty) ...[
+                                  Container(
+                                    width: 7,
+                                    height: 7,
+                                    decoration: BoxDecoration(
+                                      color: dots.first,
+                                      shape: BoxShape.circle,
+                                      border: Border.all(
+                                        color: colors.outline.withValues(alpha: 0.4),
+                                        width: 0.6,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 4),
+                                ],
+                                Text(
+                                  '${e.label}: ${e.field.raw}',
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: colors.onSurfaceVariant,
+                                  ),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ],
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    ] else if (car.isIncomplete) ...[
+                      const SizedBox(height: 6),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 2,
                         ),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
+                        decoration: BoxDecoration(
+                          color: Colors.amber.withValues(alpha: 0.16),
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          'Провода не заполнены',
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: Colors.amber.shade700,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
                       ),
                     ],
                   ],
@@ -134,9 +192,8 @@ class CarCard extends StatelessWidget {
 
 class _CarThumbnail extends StatelessWidget {
   final String photoUrl;
-  final String brand;
 
-  const _CarThumbnail({required this.photoUrl, required this.brand});
+  const _CarThumbnail({required this.photoUrl});
 
   @override
   Widget build(BuildContext context) {
@@ -153,7 +210,7 @@ class _CarThumbnail extends StatelessWidget {
         child: Icon(
           Icons.directions_car_filled_outlined,
           size: 32,
-          color: colors.onSurfaceVariant.withValues(alpha: 0.65),
+          color: colors.onSurfaceVariant.withValues(alpha: 0.55),
         ),
       );
     }

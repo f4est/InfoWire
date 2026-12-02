@@ -43,6 +43,7 @@ class WireField {
       };
 
   bool get isNotEmpty => raw.trim().isNotEmpty;
+  bool get isEmpty => raw.trim().isEmpty;
 }
 
 class CarModel {
@@ -57,6 +58,7 @@ class CarModel {
   final String yearNormalized;
   final WireField starter;
   final WireField fuelPump;
+  final WireField ignition;
   final WireField plus;
   final WireField minus;
   final WireField side;
@@ -64,6 +66,7 @@ class CarModel {
   final String notes;
   final bool isManuallyEdited;
   final String source;
+  final int createdAtMillis;
   final int updatedAtMillis;
 
   // Precomputed lowercase search string for instant 0ms filtering in memory
@@ -73,6 +76,7 @@ class CarModel {
     yearNormalized,
     starter.normalized,
     fuelPump.normalized,
+    ignition.normalized,
     plus.normalized,
     minus.normalized,
     side.normalized,
@@ -91,6 +95,7 @@ class CarModel {
     required this.yearNormalized,
     required this.starter,
     required this.fuelPump,
+    this.ignition = WireField.empty,
     required this.plus,
     required this.minus,
     required this.side,
@@ -98,10 +103,25 @@ class CarModel {
     required this.notes,
     required this.isManuallyEdited,
     required this.source,
+    this.createdAtMillis = 0,
     required this.updatedAtMillis,
   });
 
   bool get hasPhoto => photoUrl.trim().isNotEmpty;
+
+  bool get isIncomplete =>
+      starter.isEmpty &&
+      fuelPump.isEmpty &&
+      ignition.isEmpty &&
+      plus.isEmpty &&
+      minus.isEmpty;
+
+  ({int min, int max})? get yearRange {
+    final matches = RegExp(r'(19|20)\d{2}').allMatches(year);
+    if (matches.isEmpty) return null;
+    final nums = matches.map((m) => int.parse(m.group(0)!)).toList()..sort();
+    return (min: nums.first, max: nums.last);
+  }
 
   String get displayTitle => year.isNotEmpty ? '$brand $model ($year)' : '$brand $model';
 
@@ -121,16 +141,19 @@ class CarModel {
     final year = (map['year'] ?? '').toString();
     final keyInfo = buildDocKeyAndId(brand, model, year);
 
-    int updatedMillis = 0;
-    final rawUpdated = map['updatedAt'] ?? map['updatedAtMillis'];
-    if (rawUpdated is int) {
-      updatedMillis = rawUpdated;
-    } else if (rawUpdated != null) {
-      // Handle Firestore Timestamp via dynamic .millisecondsSinceEpoch
-      try {
-        updatedMillis = (rawUpdated as dynamic).millisecondsSinceEpoch as int;
-      } catch (_) {}
+    int parseMillis(dynamic raw) {
+      if (raw is int) return raw;
+      if (raw != null) {
+        try {
+          return (raw as dynamic).millisecondsSinceEpoch as int;
+        } catch (_) {}
+      }
+      return 0;
     }
+
+    final updatedMillis = parseMillis(map['updatedAt'] ?? map['updatedAtMillis']);
+    final createdMillis =
+        parseMillis(map['createdAt'] ?? map['createdAtMillis']);
 
     return CarModel(
       docId: (map['docId'] ?? fallbackId ?? keyInfo.docId).toString(),
@@ -144,6 +167,7 @@ class CarModel {
       yearNormalized: (map['yearNormalized'] ?? keyInfo.normYear).toString(),
       starter: WireField.fromMap(wires['starter']),
       fuelPump: WireField.fromMap(wires['fuelPump']),
+      ignition: WireField.fromMap(wires['ignition']),
       plus: WireField.fromMap(wires['plus']),
       minus: WireField.fromMap(wires['minus']),
       side: WireField.fromMap(map['side']),
@@ -151,6 +175,7 @@ class CarModel {
       notes: (map['notes'] ?? '').toString(),
       isManuallyEdited: map['isManuallyEdited'] == true,
       source: (map['source'] ?? 'app').toString(),
+      createdAtMillis: createdMillis > 0 ? createdMillis : updatedMillis,
       updatedAtMillis: updatedMillis,
     );
   }
@@ -168,6 +193,7 @@ class CarModel {
         'wires': {
           'starter': starter.toMap(),
           'fuelPump': fuelPump.toMap(),
+          'ignition': ignition.toMap(),
           'plus': plus.toMap(),
           'minus': minus.toMap(),
         },
@@ -176,6 +202,7 @@ class CarModel {
         'notes': notes,
         'isManuallyEdited': isManuallyEdited,
         'source': source,
+        'createdAtMillis': createdAtMillis,
         'updatedAtMillis': updatedAtMillis,
       };
 
@@ -192,6 +219,7 @@ class CarModel {
         'wires': {
           'starter': starter.toMap(),
           'fuelPump': fuelPump.toMap(),
+          'ignition': ignition.toMap(),
           'plus': plus.toMap(),
           'minus': minus.toMap(),
         },

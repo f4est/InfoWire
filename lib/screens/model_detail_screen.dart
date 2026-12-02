@@ -2,6 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import '../models/car_model.dart';
 import '../state/app_state.dart';
+import '../utils/wire_colors.dart';
 import 'model_form_screen.dart';
 
 class ModelDetailScreen extends StatelessWidget {
@@ -79,6 +80,11 @@ class ModelDetailScreen extends StatelessWidget {
                 title: 'Провод бензонасоса',
                 icon: Icons.local_gas_station_outlined,
                 field: current.fuelPump,
+              ),
+              _WireCard(
+                title: 'Провод зажигания',
+                icon: Icons.key_outlined,
+                field: current.ignition,
               ),
               _WireCard(
                 title: 'Провод плюс (+)',
@@ -200,15 +206,70 @@ class ModelDetailScreen extends StatelessWidget {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => Scaffold(
-          backgroundColor: Colors.black,
-          appBar: AppBar(
-            backgroundColor: Colors.black,
-            foregroundColor: Colors.white,
-          ),
-          body: Center(
-            child: InteractiveViewer(
-              child: CachedNetworkImage(imageUrl: url),
+        builder: (_) => _FullScreenPhotoViewer(url: url),
+      ),
+    );
+  }
+}
+
+class _FullScreenPhotoViewer extends StatefulWidget {
+  final String url;
+
+  const _FullScreenPhotoViewer({required this.url});
+
+  @override
+  State<_FullScreenPhotoViewer> createState() => _FullScreenPhotoViewerState();
+}
+
+class _FullScreenPhotoViewerState extends State<_FullScreenPhotoViewer> {
+  final TransformationController _transformCtrl = TransformationController();
+
+  @override
+  void dispose() {
+    _transformCtrl.dispose();
+    super.dispose();
+  }
+
+  void _toggleZoom(TapDownDetails details) {
+    if (_transformCtrl.value != Matrix4.identity()) {
+      _transformCtrl.value = Matrix4.identity();
+      return;
+    }
+    final pos = details.localPosition;
+    const scale = 2.5;
+    _transformCtrl.value = Matrix4.identity()
+      ..translateByDouble(-pos.dx * (scale - 1), -pos.dy * (scale - 1), 0.0, 1.0)
+      ..scaleByDouble(scale, scale, 1.0, 1.0);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.black,
+      extendBodyBehindAppBar: true,
+      appBar: AppBar(
+        backgroundColor: Colors.black45,
+        foregroundColor: Colors.white,
+        elevation: 0,
+      ),
+      body: SizedBox.expand(
+        child: GestureDetector(
+          onDoubleTapDown: _toggleZoom,
+          onDoubleTap: () {},
+          child: InteractiveViewer(
+            transformationController: _transformCtrl,
+            minScale: 0.8,
+            maxScale: 6.0,
+            boundaryMargin: const EdgeInsets.all(double.infinity),
+            clipBehavior: Clip.none,
+            child: SizedBox.expand(
+              child: CachedNetworkImage(
+                imageUrl: widget.url,
+                fit: BoxFit.contain,
+                placeholder: (_, _) => const Center(
+                  child: CircularProgressIndicator(color: Colors.white),
+                ),
+              ),
             ),
           ),
         ),
@@ -230,6 +291,8 @@ class _WireCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final wireColors = detectWireColors(field.raw);
+
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
       child: Padding(
@@ -242,6 +305,21 @@ class _WireCard extends StatelessWidget {
                 Icon(icon, size: 18),
                 const SizedBox(width: 8),
                 Text(title, style: Theme.of(context).textTheme.labelLarge),
+                const Spacer(),
+                for (final c in wireColors)
+                  Container(
+                    width: 12,
+                    height: 12,
+                    margin: const EdgeInsets.only(left: 4),
+                    decoration: BoxDecoration(
+                      color: c,
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: Theme.of(context).colorScheme.outline,
+                        width: 0.8,
+                      ),
+                    ),
+                  ),
               ],
             ),
             const SizedBox(height: 6),

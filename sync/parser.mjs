@@ -98,6 +98,7 @@ export function mapHeaderIndices(headers) {
     model: findCol(['модель', 'model']),
     starter: findCol(['стартер', 'starter']),
     fuelPump: findCol(['бензонасос', 'насос', 'fuel']),
+    ignition: findCol(['зажигание', 'зажигания', 'ignition']),
     plus: findCol(['плюс', 'plus', '+12']),
     minus: findCol(['минус', 'масса', 'minus']),
     side: findCol(['сторона', 'место', 'порог', 'side']),
@@ -157,6 +158,7 @@ export function parseSheetRows(rows) {
 
     const starter = parseFieldWithRaw(cols.starter >= 0 ? row[cols.starter] : '');
     const fuelPump = parseFieldWithRaw(cols.fuelPump >= 0 ? row[cols.fuelPump] : '');
+    const ignition = parseFieldWithRaw(cols.ignition >= 0 ? row[cols.ignition] : '');
     const plus = parseFieldWithRaw(cols.plus >= 0 ? row[cols.plus] : '');
     const minus = parseFieldWithRaw(cols.minus >= 0 ? row[cols.minus] : '');
     const side = parseFieldWithRaw(cols.side >= 0 ? row[cols.side] : '');
@@ -174,6 +176,7 @@ export function parseSheetRows(rows) {
       wires: {
         starter,
         fuelPump,
+        ignition,
         plus,
         minus,
       },

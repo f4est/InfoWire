@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../state/app_state.dart';
+import '../utils/normalizer.dart';
 import '../widgets/car_card.dart';
 import 'model_detail_screen.dart';
 import 'model_form_screen.dart';
@@ -22,47 +23,13 @@ class _CatalogScreenState extends State<CatalogScreen> {
     super.dispose();
   }
 
-  Future<void> _pickBrand() async {
-    final brands = widget.appState.brands;
-    final selected = await showModalBottomSheet<String?>(
+  Future<void> _openFilterSheet() async {
+    await showModalBottomSheet<void>(
       context: context,
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              title: const Text('Все марки', style: TextStyle(fontWeight: FontWeight.bold)),
-              onTap: () => Navigator.pop(ctx, ''),
-            ),
-            const Divider(height: 1),
-            Flexible(
-              child: ListView.builder(
-                shrinkWrap: true,
-                itemCount: brands.length,
-                itemBuilder: (_, i) {
-                  final b = brands[i];
-                  return ListTile(
-                    title: Text(b),
-                    trailing: widget.appState.selectedBrand == b
-                        ? const Icon(Icons.check, color: Colors.blue)
-                        : null,
-                    onTap: () => Navigator.pop(ctx, b),
-                  );
-                },
-              ),
-            ),
-          ],
-        ),
-      ),
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => _FilterSheet(appState: widget.appState),
     );
-    if (selected == null) return;
-    if (selected.isEmpty) {
-      if (widget.appState.selectedBrand != null) {
-        widget.appState.setBrandFilter(widget.appState.selectedBrand);
-      }
-    } else {
-      widget.appState.setBrandFilter(selected);
-    }
   }
 
   @override
@@ -72,11 +39,36 @@ class _CatalogScreenState extends State<CatalogScreen> {
       builder: (context, _) {
         final state = widget.appState;
         final models = state.filteredModels;
+        final filterCount = state.activeFilterCount;
 
         return Scaffold(
           appBar: AppBar(
             title: const Text('InfoWire'),
             actions: [
+              PopupMenuButton<SortMode>(
+                tooltip: 'Сортировка',
+                icon: const Icon(Icons.sort_rounded),
+                initialValue: state.sortMode,
+                onSelected: state.setSortMode,
+                itemBuilder: (_) => const [
+                  PopupMenuItem(
+                    value: SortMode.nameAsc,
+                    child: Text('По имени (А–Я)'),
+                  ),
+                  PopupMenuItem(
+                    value: SortMode.nameDesc,
+                    child: Text('По имени (Я–А)'),
+                  ),
+                  PopupMenuItem(
+                    value: SortMode.newestFirst,
+                    child: Text('Сначала новые'),
+                  ),
+                  PopupMenuItem(
+                    value: SortMode.oldestFirst,
+                    child: Text('Сначала старые'),
+                  ),
+                ],
+              ),
               if (state.isSyncing)
                 const Padding(
                   padding: EdgeInsets.symmetric(horizontal: 12),
@@ -90,13 +82,14 @@ class _CatalogScreenState extends State<CatalogScreen> {
                 )
               else
                 IconButton(
-                  tooltip: 'Синхронизировать с Firestore',
+                  tooltip: 'Синхронизировать',
                   icon: const Icon(Icons.sync),
                   onPressed: () async {
                     final count = await state.syncNow();
                     if (!context.mounted) return;
-                    final msg = state.lastSyncError ??
-                        (count > 0
+                    final msg = state.lastSyncError != null
+                        ? 'Ошибка синхронизации'
+                        : (count > 0
                             ? 'Обновлено записей: $count'
                             : 'Данные актуальны');
                     ScaffoldMessenger.of(context).showSnackBar(
@@ -109,76 +102,49 @@ class _CatalogScreenState extends State<CatalogScreen> {
           body: Column(
             children: [
               Padding(
-                padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-                child: TextField(
-                  controller: _searchCtrl,
-                  onChanged: state.setSearchQuery,
-                  decoration: InputDecoration(
-                    hintText: 'Поиск: марка, модель, год, цвет провода...',
-                    prefixIcon: const Icon(Icons.search),
-                    suffixIcon: _searchCtrl.text.isNotEmpty
-                        ? IconButton(
-                            icon: const Icon(Icons.clear),
-                            onPressed: () {
-                              _searchCtrl.clear();
-                              state.setSearchQuery('');
-                            },
-                          )
-                        : null,
-                    isDense: true,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                ),
-              ),
-              SizedBox(
-                height: 44,
-                child: ListView(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
+                child: Row(
                   children: [
-                    FilterChip(
-                      label: Text(state.selectedBrand ?? 'Марка'),
-                      selected: state.selectedBrand != null,
-                      onSelected: (_) => _pickBrand(),
-                    ),
-                    const SizedBox(width: 8),
-                    FilterChip(
-                      label: const Text('Левый порог'),
-                      selected: state.selectedSide == 'левый',
-                      onSelected: (_) => state.setSideFilter('левый'),
-                    ),
-                    const SizedBox(width: 8),
-                    FilterChip(
-                      label: const Text('Правый порог'),
-                      selected: state.selectedSide == 'правый',
-                      onSelected: (_) => state.setSideFilter('правый'),
-                    ),
-                    const SizedBox(width: 8),
-                    FilterChip(
-                      label: const Text('С фото'),
-                      selected: state.onlyWithPhoto,
-                      onSelected: (_) => state.toggleOnlyWithPhoto(),
-                    ),
-                    if (state.selectedBrand != null ||
-                        state.selectedSide != null ||
-                        state.onlyWithPhoto ||
-                        state.searchQuery.isNotEmpty) ...[
-                      const SizedBox(width: 8),
-                      ActionChip(
-                        label: const Text('Сбросить'),
-                        onPressed: () {
-                          _searchCtrl.clear();
-                          state.clearFilters();
-                        },
+                    Expanded(
+                      child: TextField(
+                        controller: _searchCtrl,
+                        onChanged: state.setSearchQuery,
+                        decoration: InputDecoration(
+                          hintText: 'Марка, модель, год, цвет...',
+                          prefixIcon: const Icon(Icons.search),
+                          suffixIcon: _searchCtrl.text.isNotEmpty
+                              ? IconButton(
+                                  icon: const Icon(Icons.clear),
+                                  onPressed: () {
+                                    _searchCtrl.clear();
+                                    state.setSearchQuery('');
+                                  },
+                                )
+                              : null,
+                          isDense: true,
+                          filled: true,
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            borderSide: BorderSide.none,
+                          ),
+                        ),
                       ),
-                    ],
+                    ),
+                    const SizedBox(width: 8),
+                    Badge(
+                      isLabelVisible: filterCount > 0,
+                      label: Text('$filterCount'),
+                      child: IconButton.filledTonal(
+                        tooltip: 'Фильтры',
+                        onPressed: _openFilterSheet,
+                        icon: const Icon(Icons.tune_rounded),
+                      ),
+                    ),
                   ],
                 ),
               ),
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
@@ -186,15 +152,18 @@ class _CatalogScreenState extends State<CatalogScreen> {
                       'Найдено: ${models.length}',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
-                    if (state.lastSyncError != null)
-                      Flexible(
+                    if (filterCount > 0 || state.searchQuery.isNotEmpty)
+                      GestureDetector(
+                        onTap: () {
+                          _searchCtrl.clear();
+                          state.clearFilters();
+                        },
                         child: Text(
-                          'Оффлайн / ошибка сети',
-                          style: Theme.of(context)
-                              .textTheme
-                              .bodySmall
-                              ?.copyWith(color: Colors.orange),
-                          overflow: TextOverflow.ellipsis,
+                          'Сбросить фильтры',
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                color: Theme.of(context).colorScheme.primary,
+                                fontWeight: FontWeight.w600,
+                              ),
                         ),
                       ),
                   ],
@@ -211,7 +180,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
                                   SizedBox(height: 120),
                                   Center(
                                     child: Text(
-                                      'Модели не найдены.\nПотяните вниз для синхронизации или добавьте вручную.',
+                                      'Модели не найдены.\nИзмените фильтры или добавьте вручную.',
                                       textAlign: TextAlign.center,
                                     ),
                                   ),
@@ -256,6 +225,269 @@ class _CatalogScreenState extends State<CatalogScreen> {
           ),
         );
       },
+    );
+  }
+}
+
+class _FilterSheet extends StatefulWidget {
+  final AppState appState;
+
+  const _FilterSheet({required this.appState});
+
+  @override
+  State<_FilterSheet> createState() => _FilterSheetState();
+}
+
+class _FilterSheetState extends State<_FilterSheet> {
+  static const _sideOptions = [
+    'левый порог',
+    'правый порог',
+    'блок предохранителей',
+    'замок зажигания',
+  ];
+
+  late Set<String> _brands;
+  late bool _excludeBrands;
+  late Set<String> _sides;
+  late bool _excludeSides;
+  late bool _useYearFilter;
+  late RangeValues _yearRange;
+  late bool _excludeYearRange;
+  late bool _includeWithoutYear;
+  late bool _onlyWithPhoto;
+
+  @override
+  void initState() {
+    super.initState();
+    final s = widget.appState;
+    _brands = Set<String>.from(s.selectedBrands);
+    _excludeBrands = s.excludeBrands;
+    _sides = Set<String>.from(s.selectedSides);
+    _excludeSides = s.excludeSides;
+    _useYearFilter = s.filterYearStart != null && s.filterYearEnd != null;
+    _yearRange = RangeValues(
+      (s.filterYearStart ?? s.minAvailableYear).toDouble(),
+      (s.filterYearEnd ?? s.maxAvailableYear).toDouble(),
+    );
+    _excludeYearRange = s.excludeYearRange;
+    _includeWithoutYear = s.includeWithoutYear;
+    _onlyWithPhoto = s.onlyWithPhoto;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.appState;
+    final minY = s.minAvailableYear.toDouble();
+    final maxY = s.maxAvailableYear > s.minAvailableYear
+        ? s.maxAvailableYear.toDouble()
+        : minY + 1;
+
+    return DraggableScrollableSheet(
+      expand: false,
+      initialChildSize: 0.85,
+      maxChildSize: 0.95,
+      minChildSize: 0.5,
+      builder: (ctx, scrollCtrl) => Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 8, 8),
+            child: Row(
+              children: [
+                Text(
+                  'Фильтры',
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+                const Spacer(),
+                TextButton(
+                  onPressed: () {
+                    setState(() {
+                      _brands.clear();
+                      _excludeBrands = false;
+                      _sides.clear();
+                      _excludeSides = false;
+                      _useYearFilter = false;
+                      _yearRange = RangeValues(minY, maxY);
+                      _excludeYearRange = false;
+                      _includeWithoutYear = true;
+                      _onlyWithPhoto = false;
+                    });
+                  },
+                  child: const Text('Сбросить'),
+                ),
+              ],
+            ),
+          ),
+          const Divider(height: 1),
+          Expanded(
+            child: ListView(
+              controller: scrollCtrl,
+              padding: const EdgeInsets.all(16),
+              children: [
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Только с фото'),
+                  value: _onlyWithPhoto,
+                  onChanged: (v) => setState(() => _onlyWithPhoto = v),
+                ),
+                const Divider(),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Марки (${_brands.length})',
+                      style: Theme.of(context).textTheme.titleSmall,
+                    ),
+                    SegmentedButton<bool>(
+                      segments: const [
+                        ButtonSegment(value: false, label: Text('Оставить')),
+                        ButtonSegment(value: true, label: Text('Убрать')),
+                      ],
+                      selected: {_excludeBrands},
+                      onSelectionChanged: (v) =>
+                          setState(() => _excludeBrands = v.first),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: s.brands.map((b) {
+                    final norm = normalizeText(b);
+                    final selected = _brands.contains(norm);
+                    return FilterChip(
+                      label: Text(b),
+                      selected: selected,
+                      onSelected: (v) {
+                        setState(() {
+                          if (v) {
+                            _brands.add(norm);
+                          } else {
+                            _brands.remove(norm);
+                          }
+                        });
+                      },
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 16),
+                const Divider(),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Расположение',
+                      style: Theme.of(context).textTheme.titleSmall,
+                    ),
+                    SegmentedButton<bool>(
+                      segments: const [
+                        ButtonSegment(value: false, label: Text('Оставить')),
+                        ButtonSegment(value: true, label: Text('Убрать')),
+                      ],
+                      selected: {_excludeSides},
+                      onSelectionChanged: (v) =>
+                          setState(() => _excludeSides = v.first),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: _sideOptions.map((side) {
+                    final selected = _sides.contains(side);
+                    return FilterChip(
+                      label: Text(side),
+                      selected: selected,
+                      onSelected: (v) {
+                        setState(() {
+                          if (v) {
+                            _sides.add(side);
+                          } else {
+                            _sides.remove(side);
+                          }
+                        });
+                      },
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 16),
+                const Divider(),
+                SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text('Фильтр по году'),
+                  value: _useYearFilter,
+                  onChanged: (v) => setState(() => _useYearFilter = v),
+                ),
+                if (_useYearFilter) ...[
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        '${_yearRange.start.round()} – ${_yearRange.end.round()}',
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                      SegmentedButton<bool>(
+                        segments: const [
+                          ButtonSegment(value: false, label: Text('Оставить')),
+                          ButtonSegment(value: true, label: Text('Убрать')),
+                        ],
+                        selected: {_excludeYearRange},
+                        onSelectionChanged: (v) =>
+                            setState(() => _excludeYearRange = v.first),
+                      ),
+                    ],
+                  ),
+                  RangeSlider(
+                    values: RangeValues(
+                      _yearRange.start.clamp(minY, maxY),
+                      _yearRange.end.clamp(minY, maxY),
+                    ),
+                    min: minY,
+                    max: maxY,
+                    divisions: (maxY - minY).round().clamp(1, 100),
+                    labels: RangeLabels(
+                      '${_yearRange.start.round()}',
+                      '${_yearRange.end.round()}',
+                    ),
+                    onChanged: (v) => setState(() => _yearRange = v),
+                  ),
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text('Показывать модели без года'),
+                    value: _includeWithoutYear,
+                    onChanged: (v) =>
+                        setState(() => _includeWithoutYear = v ?? true),
+                  ),
+                ],
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.all(16),
+            child: SizedBox(
+              width: double.infinity,
+              child: FilledButton(
+                onPressed: () {
+                  s.applyFilters(
+                    selectedBrands: _brands,
+                    excludeBrands: _excludeBrands,
+                    selectedSides: _sides,
+                    excludeSides: _excludeSides,
+                    yearStart: _useYearFilter ? _yearRange.start.round() : null,
+                    yearEnd: _useYearFilter ? _yearRange.end.round() : null,
+                    excludeYearRange: _excludeYearRange,
+                    includeWithoutYear: _includeWithoutYear,
+                    onlyWithPhoto: _onlyWithPhoto,
+                  );
+                  Navigator.pop(context);
+                },
+                child: const Text('Применить фильтры'),
+              ),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }
