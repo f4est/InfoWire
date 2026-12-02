@@ -53,9 +53,15 @@ class LocalCacheService {
     await prefs.setInt(_keyLastSyncMillis, millis);
   }
 
+  static const defaultGithubRepo = 'f4est/InfoWire';
+
   Future<String> getGithubRepo() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getString(_keyGithubRepo) ?? '';
+    final saved = prefs.getString(_keyGithubRepo);
+    if (saved == null || saved.trim().isEmpty) {
+      return defaultGithubRepo;
+    }
+    return saved;
   }
 
   Future<void> setGithubRepo(String repo) async {

@@ -43,3 +43,8 @@ app.*.map.json
 /android/app/debug
 /android/app/profile
 /android/app/release
+
+# Firebase & Service Account secrets (stored in GitHub Secrets)
+google-services.json
+*firebase-adminsdk*.json
+sync/node_modules/
