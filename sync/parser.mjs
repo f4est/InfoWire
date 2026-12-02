@@ -105,24 +105,37 @@ export function mapHeaderIndices(headers) {
 }
 
 /**
- * Parses raw 2D sheet rows (first row = headers) with fill-down on brand.
+ * Parses raw 2D sheet rows (auto-detecting header row within first 15 rows) with fill-down on brand.
  */
 export function parseSheetRows(rows) {
   if (!Array.isArray(rows) || rows.length < 2) {
-    return [];
+    throw new Error(
+      `Sheet returned too few rows (${rows?.length ?? 0}). First rows: ${JSON.stringify((rows || []).slice(0, 3))}`
+    );
   }
 
-  const cols = mapHeaderIndices(rows[0]);
-  if (cols.brand === -1 || cols.model === -1) {
+  let headerRowIndex = -1;
+  let cols = null;
+  const maxScan = Math.min(rows.length, 15);
+  for (let r = 0; r < maxScan; r++) {
+    const candidate = mapHeaderIndices(rows[r] || []);
+    if (candidate.brand !== -1 && candidate.model !== -1) {
+      headerRowIndex = r;
+      cols = candidate;
+      break;
+    }
+  }
+
+  if (headerRowIndex === -1 || !cols) {
     throw new Error(
-      `Required columns not found. Detected indices: ${JSON.stringify(cols)}`
+      `Required columns not found in first ${maxScan} rows. Sample rows: ${JSON.stringify(rows.slice(0, 5))}`
     );
   }
 
   const records = [];
   let currentBrand = '';
 
-  for (let i = 1; i < rows.length; i++) {
+  for (let i = headerRowIndex + 1; i < rows.length; i++) {
     const row = rows[i] || [];
     const rawBrandCell = String(row[cols.brand] ?? '').trim();
     if (rawBrandCell) {
