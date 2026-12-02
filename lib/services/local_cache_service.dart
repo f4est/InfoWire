@@ -54,6 +54,8 @@ class LocalCacheService {
   }
 
   static const defaultGithubRepo = 'f4est/InfoWire';
+  static const defaultCloudinaryCloudName = 'ugo29luh';
+  static const defaultCloudinaryPreset = 'infowire_unsigned';
 
   Future<String> getGithubRepo() async {
     final prefs = await SharedPreferences.getInstance();
@@ -71,9 +73,15 @@ class LocalCacheService {
 
   Future<({String cloudName, String uploadPreset})> getCloudinaryConfig() async {
     final prefs = await SharedPreferences.getInstance();
+    final cloud = prefs.getString(_keyCloudinaryCloud);
+    final preset = prefs.getString(_keyCloudinaryPreset);
     return (
-      cloudName: prefs.getString(_keyCloudinaryCloud) ?? '',
-      uploadPreset: prefs.getString(_keyCloudinaryPreset) ?? '',
+      cloudName: (cloud == null || cloud.trim().isEmpty)
+          ? defaultCloudinaryCloudName
+          : cloud,
+      uploadPreset: (preset == null || preset.trim().isEmpty)
+          ? defaultCloudinaryPreset
+          : preset,
     );
   }
 
