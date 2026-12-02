@@ -1,0 +1,160 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_core/firebase_core.dart';
+import '../models/car_model.dart';
+import 'local_cache_service.dart';
+
+class SyncResult {
+  final List<CarModel> models;
+  final int updatedCount;
+  final String? error;
+
+  const SyncResult({
+    required this.models,
+    required this.updatedCount,
+    this.error,
+  });
+}
+
+class FirestoreSyncService {
+  static const _collection = 'car_models';
+  static const _logsCollection = 'sync_logs';
+
+  final LocalCacheService _cache;
+  bool _firebaseReady = false;
+  String? _initError;
+
+  FirestoreSyncService(this._cache);
+
+  bool get isFirebaseReady => _firebaseReady;
+  String? get initError => _initError;
+
+  Future<bool> initFirebase() async {
+    if (_firebaseReady) return true;
+    try {
+      await Firebase.initializeApp();
+      FirebaseFirestore.instance.settings = const Settings(
+        persistenceEnabled: true,
+        cacheSizeBytes: Settings.CACHE_SIZE_UNLIMITED,
+      );
+      _firebaseReady = true;
+      _initError = null;
+      return true;
+    } catch (e) {
+      _firebaseReady = false;
+      _initError = e.toString();
+      return false;
+    }
+  }
+
+  /// Pulls only new/changed documents since lastSyncMillis (or all if first sync).
+  Future<SyncResult> syncWithFirestore({
+    required List<CarModel> currentModels,
+    bool forceFull = false,
+  }) async {
+    if (!_firebaseReady) {
+      final ok = await initFirebase();
+      if (!ok) {
+        return SyncResult(
+          models: currentModels,
+          updatedCount: 0,
+          error: 'Firebase не настроен (добавьте google-services.json): $_initError',
+        );
+      }
+    }
+
+    try {
+      final db = FirebaseFirestore.instance;
+      final lastSync = forceFull ? 0 : await _cache.getLastSyncMillis();
+
+      Query<Map<String, dynamic>> query = db.collection(_collection);
+      if (lastSync > 0) {
+        // 5-second overlap buffer to avoid missing boundary writes
+        final threshold = Timestamp.fromMillisecondsSinceEpoch(
+          (lastSync - 5000).clamp(0, lastSync),
+        );
+        query = query.where('updatedAt', isGreaterThan: threshold);
+      }
+
+      final snapshot = await query.get(const GetOptions(source: Source.serverAndCache));
+      if (snapshot.docs.isEmpty && !forceFull) {
+        await _cache.setLastSyncMillis(DateTime.now().millisecondsSinceEpoch);
+        return SyncResult(models: currentModels, updatedCount: 0);
+      }
+
+      final map = <String, CarModel>{
+        if (!forceFull)
+          for (final m in currentModels) m.docId: m,
+      };
+
+      int maxUpdated = lastSync;
+      for (final doc in snapshot.docs) {
+        final model = CarModel.fromMap(doc.data(), fallbackId: doc.id);
+        map[model.docId] = model;
+        if (model.updatedAtMillis > maxUpdated) {
+          maxUpdated = model.updatedAtMillis;
+        }
+      }
+
+      final merged = map.values.toList()
+        ..sort((a, b) {
+          final brandCmp = a.brandNormalized.compareTo(b.brandNormalized);
+          if (brandCmp != 0) return brandCmp;
+          final modelCmp = a.modelNormalized.compareTo(b.modelNormalized);
+          if (modelCmp != 0) return modelCmp;
+          return a.yearNormalized.compareTo(b.yearNormalized);
+        });
+
+      await _cache.saveCachedModels(merged);
+      await _cache.setLastSyncMillis(
+        maxUpdated > 0 ? maxUpdated : DateTime.now().millisecondsSinceEpoch,
+      );
+
+      return SyncResult(models: merged, updatedCount: snapshot.docs.length);
+    } catch (e) {
+      return SyncResult(
+        models: currentModels,
+        updatedCount: 0,
+        error: 'Ошибка синхронизации: $e',
+      );
+    }
+  }
+
+  /// Saves or updates a model in Firestore without losing existing fields.
+  Future<String?> upsertModel(CarModel model) async {
+    if (!_firebaseReady) {
+      final ok = await initFirebase();
+      if (!ok) return 'Firebase не настроен: $_initError';
+    }
+    try {
+      final db = FirebaseFirestore.instance;
+      final payload = model.toFirestoreMap()
+        ..['updatedAt'] = FieldValue.serverTimestamp();
+      await db
+          .collection(_collection)
+          .doc(model.docId)
+          .set(payload, SetOptions(merge: true));
+      return null;
+    } catch (e) {
+      return 'Ошибка сохранения в Firestore: $e';
+    }
+  }
+
+  Future<List<SyncLogEntry>> fetchSyncLogs({int limit = 15}) async {
+    if (!_firebaseReady) {
+      final ok = await initFirebase();
+      if (!ok) return [];
+    }
+    try {
+      final snap = await FirebaseFirestore.instance
+          .collection(_logsCollection)
+          .orderBy('timestamp', descending: true)
+          .limit(limit)
+          .get();
+      return snap.docs
+          .map((d) => SyncLogEntry.fromMap(d.id, d.data()))
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "name": "infowire-sync",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "sync": "node import_sheets.mjs",
+    "test": "node --test parser.test.mjs"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.0.2",
+    "googleapis": "^144.0.0"
+  }
+}

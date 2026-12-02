@@ -1,0 +1,220 @@
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/material.dart';
+import '../models/car_model.dart';
+import '../state/app_state.dart';
+import 'model_form_screen.dart';
+
+class ModelDetailScreen extends StatelessWidget {
+  final AppState appState;
+  final CarModel car;
+
+  const ModelDetailScreen({
+    super.key,
+    required this.appState,
+    required this.car,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: appState,
+      builder: (context, _) {
+        // Always reflect latest version from state after edits
+        final current = appState.allModels.firstWhere(
+          (m) => m.docId == car.docId,
+          orElse: () => car,
+        );
+
+        return Scaffold(
+          appBar: AppBar(
+            title: Text(current.displayTitle),
+            actions: [
+              IconButton(
+                tooltip: 'Редактировать',
+                icon: const Icon(Icons.edit_outlined),
+                onPressed: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => ModelFormScreen(
+                        appState: appState,
+                        existingCar: current,
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ],
+          ),
+          body: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              if (current.side.isNotEmpty)
+                Card(
+                  color: Theme.of(context).colorScheme.primaryContainer,
+                  child: ListTile(
+                    leading: const Icon(Icons.place_outlined),
+                    title: const Text('Сторона / расположение'),
+                    subtitle: Text(
+                      current.side.raw,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+              const SizedBox(height: 12),
+              _WireCard(
+                title: 'Провод стартера',
+                icon: Icons.bolt_outlined,
+                field: current.starter,
+              ),
+              _WireCard(
+                title: 'Провод бензонасоса',
+                icon: Icons.local_gas_station_outlined,
+                field: current.fuelPump,
+              ),
+              _WireCard(
+                title: 'Провод плюс (+)',
+                icon: Icons.add_circle_outline,
+                field: current.plus,
+              ),
+              _WireCard(
+                title: 'Провод минус (-)',
+                icon: Icons.remove_circle_outline,
+                field: current.minus,
+              ),
+              if (current.hasPhoto) ...[
+                const SizedBox(height: 12),
+                Text(
+                  'Фото',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 8),
+                GestureDetector(
+                  onTap: () => _openFullScreenPhoto(context, current.photoUrl),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: CachedNetworkImage(
+                      imageUrl: current.photoUrl,
+                      height: 220,
+                      width: double.infinity,
+                      fit: BoxFit.cover,
+                      placeholder: (_, _) => const SizedBox(
+                        height: 220,
+                        child: Center(child: CircularProgressIndicator()),
+                      ),
+                      errorWidget: (_, _, _) => const SizedBox(
+                        height: 120,
+                        child: Center(child: Text('Не удалось загрузить фото')),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+              if (current.notes.trim().isNotEmpty) ...[
+                const SizedBox(height: 16),
+                Text(
+                  'Заметки',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 6),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Text(current.notes),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 24),
+              Text(
+                'ID: ${current.docId} • Источник: ${current.source}',
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  void _openFullScreenPhoto(BuildContext context, String url) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => Scaffold(
+          backgroundColor: Colors.black,
+          appBar: AppBar(
+            backgroundColor: Colors.black,
+            foregroundColor: Colors.white,
+          ),
+          body: Center(
+            child: InteractiveViewer(
+              child: CachedNetworkImage(imageUrl: url),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _WireCard extends StatelessWidget {
+  final String title;
+  final IconData icon;
+  final WireField field;
+
+  const _WireCard({
+    required this.title,
+    required this.icon,
+    required this.field,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      margin: const EdgeInsets.only(bottom: 8),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(icon, size: 18),
+                const SizedBox(width: 8),
+                Text(title, style: Theme.of(context).textTheme.labelLarge),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              field.isNotEmpty ? field.raw : 'Не указано',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: field.isNotEmpty ? FontWeight.w500 : FontWeight.normal,
+                color: field.isNotEmpty ? null : Colors.grey,
+              ),
+            ),
+            if (field.variants.length > 1) ...[
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                children: field.variants
+                    .map(
+                      (v) => Chip(
+                        label: Text(v, style: const TextStyle(fontSize: 12)),
+                        visualDensity: VisualDensity.compact,
+                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      ),
+                    )
+                    .toList(),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}

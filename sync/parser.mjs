@@ -1,0 +1,173 @@
+import crypto from 'node:crypto';
+
+/**
+ * Normalizes a string: trims, lowercases, replaces ё -> е,
+ * unifies dashes to '-', and collapses whitespace.
+ */
+export function normalizeText(value) {
+  if (value === null || value === undefined) return '';
+  return String(value)
+    .trim()
+    .toLowerCase()
+    .replace(/ё/g, 'е')
+    .replace(/[–—−]/g, '-')
+    .replace(/\s+/g, ' ');
+}
+
+/**
+ * Extracts a year or year range from a model string.
+ * Examples:
+ *  - "Camry 2010-2017" -> { model: "Camry", year: "2010-2017" }
+ *  - "Corolla от 2019 -" -> { model: "Corolla", year: "от 2019 -" }
+ *  - "RAV4 2025" -> { model: "RAV4", year: "2025" }
+ *  - "Prius" -> { model: "Prius", year: "" }
+ */
+export function extractModelAndYear(rawModel) {
+  const cleaned = String(rawModel ?? '').trim().replace(/[–—−]/g, '-').replace(/\s+/g, ' ');
+  if (!cleaned) return { model: '', year: '' };
+
+  // Match patterns like: "от 2019 -", "от 2019", "до 2018", "2010-2017", "2010 - 2017", "2019+", "2025"
+  const patterns = [
+    /(?:^|\s)((?:от|с|до)\s*(?:19|20)\d{2}\s*-?)(?=\s|$|[),])/i,
+    /(?:^|\s)((?:19|20)\d{2}\s*-\s*(?:(?:19|20)\d{2}|н\.?в\.?)?)(?=\s|$|[),])/i,
+    /(?:^|\s)((?:19|20)\d{2}\+?)(?=\s|$|[),])/i,
+  ];
+
+  for (const regex of patterns) {
+    const match = cleaned.match(regex);
+    if (match) {
+      const yearRaw = match[1].trim().replace(/\s*-\s*/g, '-').replace(/\s+/g, ' ');
+      const modelWithoutYear = cleaned
+        .replace(match[0], ' ')
+        .replace(/\(\s*\)/g, '')
+        .replace(/\s+/g, ' ')
+        .trim();
+      return {
+        model: modelWithoutYear || cleaned,
+        year: yearRaw,
+      };
+    }
+  }
+
+  return { model: cleaned, year: '' };
+}
+
+/**
+ * Builds a normalized composite key and deterministic SHA-256 docId (32 hex chars).
+ */
+export function buildDocKeyAndId(brand, model, year) {
+  const normBrand = normalizeText(brand);
+  const normModel = normalizeText(model);
+  const normYear = normalizeText(year);
+  const key = `${normBrand}|${normModel}|${normYear}`;
+  const docId = crypto.createHash('sha256').update(key, 'utf8').digest('hex').slice(0, 32);
+  return { key, docId, normBrand, normModel, normYear };
+}
+
+/**
+ * Splits a wire or side cell into normalized variants while keeping raw text.
+ */
+export function parseFieldWithRaw(rawValue) {
+  const raw = String(rawValue ?? '').trim();
+  if (!raw) {
+    return { raw: '', normalized: '', variants: [] };
+  }
+  const normalized = normalizeText(raw);
+  const variants = normalized
+    .split(/(?:\s*[,;/]\s*|\s+или\s+)/i)
+    .map((v) => v.trim())
+    .filter(Boolean);
+
+  return {
+    raw,
+    normalized,
+    variants: Array.from(new Set(variants)),
+  };
+}
+
+/**
+ * Maps Russian/flexible sheet headers to canonical field names.
+ */
+export function mapHeaderIndices(headers) {
+  const normHeaders = headers.map((h) => normalizeText(h));
+  const findCol = (candidates) =>
+    normHeaders.findIndex((h) => candidates.some((c) => h === c || h.includes(c)));
+
+  return {
+    brand: findCol(['машина', 'марка', 'brand']),
+    model: findCol(['модель', 'model']),
+    starter: findCol(['стартер', 'starter']),
+    fuelPump: findCol(['бензонасос', 'насос', 'fuel']),
+    plus: findCol(['плюс', 'plus', '+12']),
+    minus: findCol(['минус', 'масса', 'minus']),
+    side: findCol(['сторона', 'место', 'порог', 'side']),
+  };
+}
+
+/**
+ * Parses raw 2D sheet rows (first row = headers) with fill-down on brand.
+ */
+export function parseSheetRows(rows) {
+  if (!Array.isArray(rows) || rows.length < 2) {
+    return [];
+  }
+
+  const cols = mapHeaderIndices(rows[0]);
+  if (cols.brand === -1 || cols.model === -1) {
+    throw new Error(
+      `Required columns not found. Detected indices: ${JSON.stringify(cols)}`
+    );
+  }
+
+  const records = [];
+  let currentBrand = '';
+
+  for (let i = 1; i < rows.length; i++) {
+    const row = rows[i] || [];
+    const rawBrandCell = String(row[cols.brand] ?? '').trim();
+    if (rawBrandCell) {
+      currentBrand = rawBrandCell;
+    }
+
+    const rawModelCell = String(row[cols.model] ?? '').trim();
+    // Skip completely empty rows or header-like separator rows without a model
+    if (!currentBrand || !rawModelCell) {
+      continue;
+    }
+
+    const { model, year } = extractModelAndYear(rawModelCell);
+    const { key, docId, normBrand, normModel, normYear } = buildDocKeyAndId(
+      currentBrand,
+      model,
+      year
+    );
+
+    const starter = parseFieldWithRaw(cols.starter >= 0 ? row[cols.starter] : '');
+    const fuelPump = parseFieldWithRaw(cols.fuelPump >= 0 ? row[cols.fuelPump] : '');
+    const plus = parseFieldWithRaw(cols.plus >= 0 ? row[cols.plus] : '');
+    const minus = parseFieldWithRaw(cols.minus >= 0 ? row[cols.minus] : '');
+    const side = parseFieldWithRaw(cols.side >= 0 ? row[cols.side] : '');
+
+    records.push({
+      docId,
+      normalizedKey: key,
+      brand: currentBrand,
+      brandNormalized: normBrand,
+      model,
+      modelNormalized: normModel,
+      modelRaw: rawModelCell,
+      year,
+      yearNormalized: normYear,
+      wires: {
+        starter,
+        fuelPump,
+        plus,
+        minus,
+      },
+      side,
+      rowNumber: i + 1,
+    });
+  }
+
+  return records;
+}

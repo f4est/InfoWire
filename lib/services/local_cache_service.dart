@@ -1,0 +1,82 @@
+import 'dart:convert';
+import 'dart:io';
+import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../models/car_model.dart';
+
+class LocalCacheService {
+  static const _cacheFileName = 'car_models_cache.json';
+  static const _keyLastSyncMillis = 'last_sync_millis';
+  static const _keyGithubRepo = 'github_repo';
+  static const _keyCloudinaryCloud = 'cloudinary_cloud_name';
+  static const _keyCloudinaryPreset = 'cloudinary_upload_preset';
+
+  Future<File> _getCacheFile() async {
+    final dir = await getApplicationDocumentsDirectory();
+    return File('${dir.path}/$_cacheFileName');
+  }
+
+  Future<List<CarModel>> loadCachedModels() async {
+    try {
+      final file = await _getCacheFile();
+      if (!await file.exists()) return [];
+      final content = await file.readAsString();
+      if (content.trim().isEmpty) return [];
+      final decoded = jsonDecode(content);
+      if (decoded is! List) return [];
+      return decoded
+          .whereType<Map>()
+          .map((e) => CarModel.fromMap(Map<String, dynamic>.from(e)))
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<void> saveCachedModels(List<CarModel> models) async {
+    try {
+      final file = await _getCacheFile();
+      final encoded = jsonEncode(models.map((m) => m.toCacheJson()).toList());
+      await file.writeAsString(encoded, flush: true);
+    } catch (_) {
+      // Ignore cache write errors so UI never blocks
+    }
+  }
+
+  Future<int> getLastSyncMillis() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getInt(_keyLastSyncMillis) ?? 0;
+  }
+
+  Future<void> setLastSyncMillis(int millis) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(_keyLastSyncMillis, millis);
+  }
+
+  Future<String> getGithubRepo() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(_keyGithubRepo) ?? '';
+  }
+
+  Future<void> setGithubRepo(String repo) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_keyGithubRepo, repo.trim());
+  }
+
+  Future<({String cloudName, String uploadPreset})> getCloudinaryConfig() async {
+    final prefs = await SharedPreferences.getInstance();
+    return (
+      cloudName: prefs.getString(_keyCloudinaryCloud) ?? '',
+      uploadPreset: prefs.getString(_keyCloudinaryPreset) ?? '',
+    );
+  }
+
+  Future<void> setCloudinaryConfig({
+    required String cloudName,
+    required String uploadPreset,
+  }) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_keyCloudinaryCloud, cloudName.trim());
+    await prefs.setString(_keyCloudinaryPreset, uploadPreset.trim());
+  }
+}
