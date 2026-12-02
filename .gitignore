@@ -48,3 +48,6 @@ app.*.map.json
 google-services.json
 *firebase-adminsdk*.json
 sync/node_modules/
+*.keystore
+*.jks
+key.properties
