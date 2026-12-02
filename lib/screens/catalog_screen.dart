@@ -1,9 +1,8 @@
 import 'package:flutter/material.dart';
-import '../models/car_model.dart';
 import '../state/app_state.dart';
+import '../widgets/car_card.dart';
 import 'model_detail_screen.dart';
 import 'model_form_screen.dart';
-import 'settings_screen.dart';
 
 class CatalogScreen extends StatefulWidget {
   final AppState appState;
@@ -105,18 +104,6 @@ class _CatalogScreenState extends State<CatalogScreen> {
                     );
                   },
                 ),
-              IconButton(
-                tooltip: 'Настройки',
-                icon: const Icon(Icons.settings_outlined),
-                onPressed: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => SettingsScreen(appState: state),
-                    ),
-                  );
-                },
-              ),
             ],
           ),
           body: Column(
@@ -231,10 +218,11 @@ class _CatalogScreenState extends State<CatalogScreen> {
                                 ],
                               )
                             : ListView.builder(
+                                padding: const EdgeInsets.only(bottom: 84),
                                 itemCount: models.length,
                                 itemBuilder: (context, index) {
                                   final item = models[index];
-                                  return _CarListTile(
+                                  return CarCard(
                                     car: item,
                                     onTap: () {
                                       Navigator.push(
@@ -268,59 +256,6 @@ class _CatalogScreenState extends State<CatalogScreen> {
           ),
         );
       },
-    );
-  }
-}
-
-class _CarListTile extends StatelessWidget {
-  final CarModel car;
-  final VoidCallback onTap;
-
-  const _CarListTile({required this.car, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    final wirePreview = [
-      if (car.starter.isNotEmpty) 'Ст: ${car.starter.raw}',
-      if (car.fuelPump.isNotEmpty) 'Бн: ${car.fuelPump.raw}',
-    ].join(' • ');
-
-    return Card(
-      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-      child: ListTile(
-        onTap: onTap,
-        title: Text(
-          car.displayTitle,
-          style: const TextStyle(fontWeight: FontWeight.w600),
-        ),
-        subtitle: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (car.side.isNotEmpty)
-              Text(
-                car.side.raw,
-                style: TextStyle(color: Theme.of(context).colorScheme.primary),
-              ),
-            if (wirePreview.isNotEmpty)
-              Text(
-                wirePreview,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-          ],
-        ),
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (car.hasPhoto)
-              const Padding(
-                padding: EdgeInsets.only(right: 6),
-                child: Icon(Icons.photo_outlined, size: 20, color: Colors.teal),
-              ),
-            const Icon(Icons.chevron_right),
-          ],
-        ),
-      ),
     );
   }
 }

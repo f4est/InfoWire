@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'screens/catalog_screen.dart';
+import 'screens/home_shell.dart';
 import 'services/firestore_sync_service.dart';
 import 'services/local_cache_service.dart';
 import 'state/app_state.dart';
@@ -62,7 +62,7 @@ class _InfoWireAppState extends State<InfoWireApp> with WidgetsBindingObserver {
         brightness: Brightness.dark,
       ),
       themeMode: ThemeMode.system,
-      home: CatalogScreen(appState: widget.appState),
+      home: HomeShell(appState: widget.appState),
     );
   }
 }
