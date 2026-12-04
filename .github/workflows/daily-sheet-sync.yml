@@ -6,8 +6,8 @@ on:
       - main
       - master
   schedule:
-    # 01:00 UTC = 06:00 Asia/Almaty (UTC+5)
-    - cron: '0 1 * * *'
+    # 00:47 UTC = 05:47 Asia/Almaty (UTC+5) — avoids :00 GitHub Actions queue spikes
+    - cron: '47 0 * * *'
   workflow_dispatch:
 
 jobs:

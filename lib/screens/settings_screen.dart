@@ -299,7 +299,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                       subtitle: Text(
                         ok
-                            ? 'Записей: ${log.totalRows} • Обновлено: ${log.upsertedCount}'
+                            ? [
+                                'В таблице: ${log.totalRows}',
+                                'Обновлено: ${log.upsertedCount}',
+                                if (log.preservedManualCount > 0)
+                                  'Ручных: ${log.preservedManualCount}',
+                                if (log.totalRows >
+                                    log.upsertedCount + log.preservedManualCount)
+                                  'Дублей: ${log.totalRows - log.upsertedCount - log.preservedManualCount}',
+                              ].join(' • ')
                             : 'Не удалось обновить данные',
                       ),
                     ),
