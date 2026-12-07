@@ -1,11 +1,11 @@
 import 'dart:io';
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import '../models/car_model.dart';
 import '../services/cloudinary_service.dart';
 import '../state/app_state.dart';
 import '../utils/normalizer.dart';
+import '../widgets/brand_logo_avatar.dart';
 import '../widgets/car_card.dart';
 import 'model_detail_screen.dart';
 
@@ -158,14 +158,25 @@ class _BrandModelPickerScreenState extends State<BrandModelPickerScreen> {
                   padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
                   child: Card(
                     elevation: 0,
-                    color: Colors.amber.withValues(alpha: 0.14),
+                    color: Colors.amber.withValues(alpha: 0.10),
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      side: BorderSide(color: Colors.amber.withValues(alpha: 0.4)),
+                      borderRadius: BorderRadius.circular(14),
+                      side: BorderSide(
+                        color: Colors.amber.withValues(alpha: 0.22),
+                        width: 0.8,
+                      ),
                     ),
                     child: ListTile(
                       dense: true,
-                      leading: const Icon(Icons.pending_actions_outlined, color: Colors.amber),
+                      leading: CircleAvatar(
+                        radius: 18,
+                        backgroundColor: Colors.amber.withValues(alpha: 0.18),
+                        child: Icon(
+                          Icons.pending_actions_outlined,
+                          size: 19,
+                          color: Colors.amber.shade700,
+                        ),
+                      ),
                       title: Text(
                         'Незаполненные карточки (${incomplete.length})',
                         style: const TextStyle(fontWeight: FontWeight.w600),
@@ -208,10 +219,10 @@ class _BrandModelPickerScreenState extends State<BrandModelPickerScreen> {
                       Expanded(
                         child: Chip(
                           backgroundColor: colors.primaryContainer,
-                          avatar: _BrandLogoAvatar(
+                          avatar: BrandLogoAvatar(
                             brand: _selectedBrand!,
                             logoUrl: state.resolveBrandLogo(_selectedBrand!),
-                            radius: 12,
+                            size: 24,
                           ),
                           label: Text(
                             '$_selectedBrand (${matchingModels.length})',
@@ -280,18 +291,18 @@ class _BrandModelPickerScreenState extends State<BrandModelPickerScreen> {
         return Card(
           elevation: 0,
           margin: EdgeInsets.zero,
+          color: colors.surfaceContainerLow,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-            side: BorderSide(color: colors.outlineVariant.withValues(alpha: 0.45)),
+            borderRadius: BorderRadius.circular(14),
           ),
           child: InkWell(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(14),
             onTap: () => setState(() => _selectedBrand = brand),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
               child: Row(
                 children: [
-                  _BrandLogoAvatar(brand: brand, logoUrl: logoUrl, radius: 18),
+                  BrandLogoAvatar(brand: brand, logoUrl: logoUrl, size: 36),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Column(
@@ -327,12 +338,13 @@ class _BrandModelPickerScreenState extends State<BrandModelPickerScreen> {
       );
     }
     return ListView.builder(
-      padding: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.only(bottom: 24),
       itemCount: models.length,
       itemBuilder: (context, index) {
         final car = models[index];
         return CarCard(
           car: car,
+          brandLogoUrl: widget.appState.resolveBrandLogo(car.brand),
           onTap: () {
             Navigator.push(
               context,
@@ -346,64 +358,6 @@ class _BrandModelPickerScreenState extends State<BrandModelPickerScreen> {
           },
         );
       },
-    );
-  }
-}
-
-class _BrandLogoAvatar extends StatelessWidget {
-  final String brand;
-  final String logoUrl;
-  final double radius;
-
-  const _BrandLogoAvatar({
-    required this.brand,
-    required this.logoUrl,
-    required this.radius,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-    final letter = brand.isNotEmpty ? brand[0].toUpperCase() : '?';
-
-    if (logoUrl.isEmpty) {
-      return CircleAvatar(
-        radius: radius,
-        backgroundColor: colors.primaryContainer,
-        child: Text(
-          letter,
-          style: TextStyle(
-            color: colors.onPrimaryContainer,
-            fontWeight: FontWeight.bold,
-            fontSize: radius * 0.85,
-          ),
-        ),
-      );
-    }
-
-    return Container(
-      width: radius * 2,
-      height: radius * 2,
-      decoration: BoxDecoration(
-        color: colors.surfaceContainerHighest,
-        shape: BoxShape.circle,
-      ),
-      clipBehavior: Clip.antiAlias,
-      padding: const EdgeInsets.all(3),
-      child: CachedNetworkImage(
-        imageUrl: logoUrl,
-        fit: BoxFit.contain,
-        errorWidget: (_, _, _) => Center(
-          child: Text(
-            letter,
-            style: TextStyle(
-              color: colors.onSurfaceVariant,
-              fontWeight: FontWeight.bold,
-              fontSize: radius * 0.85,
-            ),
-          ),
-        ),
-      ),
     );
   }
 }

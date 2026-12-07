@@ -91,7 +91,7 @@ class _TrackerGuidesScreenState extends State<TrackerGuidesScreen> {
                           ],
                         )
                       : ListView.builder(
-                          padding: const EdgeInsets.only(bottom: 84),
+                          padding: const EdgeInsets.only(bottom: 92),
                           itemCount: guides.length,
                           itemBuilder: (context, index) {
                             final guide = guides[index];
@@ -101,11 +101,9 @@ class _TrackerGuidesScreenState extends State<TrackerGuidesScreen> {
                                 vertical: 5,
                               ),
                               elevation: 0,
+                              color: colors.surfaceContainerLow,
                               shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(14),
-                                side: BorderSide(
-                                  color: colors.outlineVariant.withValues(alpha: 0.45),
-                                ),
+                                borderRadius: BorderRadius.circular(16),
                               ),
                               child: InkWell(
                                 borderRadius: BorderRadius.circular(14),

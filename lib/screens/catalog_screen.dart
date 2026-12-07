@@ -187,12 +187,13 @@ class _CatalogScreenState extends State<CatalogScreen> {
                                 ],
                               )
                             : ListView.builder(
-                                padding: const EdgeInsets.only(bottom: 84),
+                                padding: const EdgeInsets.only(bottom: 92),
                                 itemCount: models.length,
                                 itemBuilder: (context, index) {
                                   final item = models[index];
                                   return CarCard(
                                     car: item,
+                                    brandLogoUrl: state.resolveBrandLogo(item.brand),
                                     onTap: () {
                                       Navigator.push(
                                         context,

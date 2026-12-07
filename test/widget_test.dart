@@ -1,7 +1,9 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:infowire/models/car_model.dart';
 import 'package:infowire/models/tracker_guide.dart';
 import 'package:infowire/utils/normalizer.dart';
+import 'package:infowire/utils/wire_colors.dart';
 
 void main() {
   test('normalizeText unifies ё, dashes, spaces, and case', () {
@@ -95,5 +97,17 @@ void main() {
     expect(restored.photos.length, 2);
     expect(restored.matchesQuery(normalizeText('fmb920 apn')), isTrue);
     expect(restored.matchesQuery(normalizeText('starline')), isFalse);
+  });
+
+  test('parseWireColorSpec extracts primary and stripe colors in order', () {
+    final spec = parseWireColorSpec('Синий с белой полосой');
+    expect(spec, isNotNull);
+    expect(spec!.primary, const Color(0xFF2563EB));
+    expect(spec.stripe, const Color(0xFFF8FAFC));
+
+    final single = parseWireColorSpec('Красный');
+    expect(single, isNotNull);
+    expect(single!.primary, const Color(0xFFEF4444));
+    expect(single.stripe, isNull);
   });
 }

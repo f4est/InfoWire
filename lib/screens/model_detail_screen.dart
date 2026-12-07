@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/car_model.dart';
 import '../state/app_state.dart';
 import '../utils/wire_colors.dart';
+import '../widgets/wire_capsule.dart';
 import 'model_form_screen.dart';
 
 class ModelDetailScreen extends StatefulWidget {
@@ -550,14 +551,14 @@ class _WireCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final wireColors = detectWireColors(field.raw);
+    final colorSpec = parseWireColorSpec(field.raw);
     final colors = Theme.of(context).colorScheme;
 
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
+      color: colors.surfaceContainerLow,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
-        side: BorderSide(color: colors.outlineVariant.withValues(alpha: 0.45)),
       ),
       child: Padding(
         padding: const EdgeInsets.all(12),
@@ -570,20 +571,8 @@ class _WireCard extends StatelessWidget {
                 const SizedBox(width: 8),
                 Text(title, style: Theme.of(context).textTheme.labelLarge),
                 const Spacer(),
-                for (final c in wireColors)
-                  Container(
-                    width: 12,
-                    height: 12,
-                    margin: const EdgeInsets.only(left: 4),
-                    decoration: BoxDecoration(
-                      color: c,
-                      shape: BoxShape.circle,
-                      border: Border.all(
-                        color: colors.outline,
-                        width: 0.8,
-                      ),
-                    ),
-                  ),
+                if (colorSpec != null)
+                  WireColorCapsule(spec: colorSpec, width: 28, height: 11),
               ],
             ),
             const SizedBox(height: 6),

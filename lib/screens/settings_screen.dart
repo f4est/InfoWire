@@ -46,10 +46,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _loadSyncLogs() async {
     setState(() => _loadingLogs = true);
-    final logs = await widget.appState.syncService.fetchSyncLogs();
+    final logs = await widget.appState.syncService.fetchSyncLogs(limit: 10);
     if (!mounted) return;
     setState(() {
-      _syncLogs = logs;
+      _syncLogs = logs.take(10).toList();
       _loadingLogs = false;
     });
   }
@@ -200,7 +200,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         },
                       ),
                       const SizedBox(height: 8),
-                      FilledButton.icon(
+                      FilledButton.tonalIcon(
                         onPressed: _checkingUpdate ? null : _checkAppUpdate,
                         icon: _checkingUpdate
                             ? const SizedBox(
@@ -222,7 +222,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             value: _downloadProgress > 0 ? _downloadProgress : null,
                           )
                         else
-                          ElevatedButton.icon(
+                          FilledButton.icon(
                             onPressed: _downloadAndInstall,
                             icon: const Icon(Icons.download),
                             label: Text(
@@ -261,7 +261,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         spacing: 8,
                         runSpacing: 8,
                         children: [
-                          FilledButton.tonalIcon(
+                          FilledButton.icon(
                             onPressed: state.isSyncing
                                 ? null
                                 : () async {

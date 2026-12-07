@@ -45,6 +45,7 @@ dependencies:
   package_info_plus: ^10.2.2
   open_filex: ^5.0.0
   crypto: ^3.0.8
+  google_fonts: ^8.2.1
 
 dev_dependencies:
   flutter_test:

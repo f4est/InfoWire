@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'screens/home_shell.dart';
 import 'services/app_update_service.dart';
 import 'services/firestore_sync_service.dart';
@@ -120,8 +121,9 @@ class _InfoWireAppState extends State<InfoWireApp> with WidgetsBindingObserver {
       secondary: Color(0xFF0284C7),
       secondaryContainer: Color(0xFFE0F2FE),
       onSecondaryContainer: Color(0xFF0C4A6E),
-      surface: Color(0xFFF4F6FA),
+      surface: Color(0xFFF1F5F9),
       surfaceContainerLow: Colors.white,
+      surfaceContainer: Color(0xFFF8FAFC),
       surfaceContainerHighest: Color(0xFFE2E8F0),
       outlineVariant: Color(0xFFCBD5E1),
     );
@@ -134,46 +136,70 @@ class _InfoWireAppState extends State<InfoWireApp> with WidgetsBindingObserver {
       secondary: Color(0xFF60A5FA),
       secondaryContainer: Color(0xFF1E293B),
       onSecondaryContainer: Color(0xFFBFDBFE),
-      surface: Color(0xFF0B1120),
-      surfaceContainerLow: Color(0xFF111827),
+      surface: Color(0xFF090E1A),
+      surfaceContainerLow: Color(0xFF121A2B),
+      surfaceContainer: Color(0xFF162033),
       surfaceContainerHighest: Color(0xFF1E293B),
       outlineVariant: Color(0xFF334155),
     );
 
-    ThemeData buildTheme(ColorScheme scheme) => ThemeData(
-          colorScheme: scheme,
-          useMaterial3: true,
-          scaffoldBackgroundColor: scheme.surface,
-          appBarTheme: AppBarTheme(
-            backgroundColor: scheme.surface,
-            surfaceTintColor: Colors.transparent,
-            elevation: 0,
-            centerTitle: false,
-            titleTextStyle: TextStyle(
-              color: scheme.onSurface,
-              fontSize: 20,
-              fontWeight: FontWeight.w700,
-              letterSpacing: -0.3,
-            ),
+    ThemeData buildTheme(ColorScheme scheme) {
+      final base = ThemeData(
+        colorScheme: scheme,
+        useMaterial3: true,
+        scaffoldBackgroundColor: scheme.surface,
+      );
+      final textTheme = GoogleFonts.manropeTextTheme(base.textTheme);
+
+      return base.copyWith(
+        textTheme: textTheme,
+        appBarTheme: AppBarTheme(
+          backgroundColor: scheme.surface,
+          surfaceTintColor: Colors.transparent,
+          elevation: 0,
+          centerTitle: false,
+          titleTextStyle: GoogleFonts.manrope(
+            color: scheme.onSurface,
+            fontSize: 20,
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.3,
           ),
-          cardTheme: CardThemeData(
-            color: scheme.surfaceContainerLow,
-            elevation: 0,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(14),
-            ),
+        ),
+        cardTheme: CardThemeData(
+          color: scheme.surfaceContainerLow,
+          elevation: 0,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
           ),
-          inputDecorationTheme: InputDecorationTheme(
-            fillColor: scheme.brightness == Brightness.light
-                ? Colors.white
-                : scheme.surfaceContainerHighest,
-          ),
-          navigationBarTheme: NavigationBarThemeData(
-            backgroundColor: scheme.surfaceContainerLow,
-            indicatorColor: scheme.primaryContainer,
-            elevation: 0,
-          ),
-        );
+        ),
+        inputDecorationTheme: InputDecorationTheme(
+          fillColor: scheme.brightness == Brightness.light
+              ? Colors.white
+              : scheme.surfaceContainerHighest,
+        ),
+        navigationBarTheme: NavigationBarThemeData(
+          backgroundColor: scheme.surfaceContainerLow,
+          indicatorColor: scheme.primaryContainer,
+          elevation: 0,
+          height: 68,
+          iconTheme: WidgetStateProperty.resolveWith((states) {
+            final selected = states.contains(WidgetState.selected);
+            return IconThemeData(
+              color: selected ? scheme.primary : scheme.onSurfaceVariant,
+              size: 23,
+            );
+          }),
+          labelTextStyle: WidgetStateProperty.resolveWith((states) {
+            final selected = states.contains(WidgetState.selected);
+            return GoogleFonts.manrope(
+              fontSize: 12,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+              color: selected ? scheme.primary : scheme.onSurfaceVariant,
+            );
+          }),
+        ),
+      );
+    }
 
     return ListenableBuilder(
       listenable: widget.appState,

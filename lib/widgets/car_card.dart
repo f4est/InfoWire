@@ -2,14 +2,18 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import '../models/car_model.dart';
 import '../utils/wire_colors.dart';
+import 'brand_logo_avatar.dart';
+import 'wire_capsule.dart';
 
 class CarCard extends StatelessWidget {
   final CarModel car;
+  final String brandLogoUrl;
   final VoidCallback onTap;
 
   const CarCard({
     super.key,
     required this.car,
+    this.brandLogoUrl = '',
     required this.onTap,
   });
 
@@ -31,26 +35,30 @@ class CarCard extends StatelessWidget {
     return Card(
       margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
       elevation: 0,
+      color: colors.surfaceContainerLow,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
-        side: BorderSide(color: colors.outlineVariant.withValues(alpha: 0.45)),
+        borderRadius: BorderRadius.circular(16),
       ),
       child: InkWell(
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(16),
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.all(10),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _CarThumbnail(photoUrl: car.photoUrl),
+              _CarThumbnail(
+                photoUrl: car.photoUrl,
+                brand: car.brand,
+                brandLogoUrl: brandLogoUrl,
+              ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                      crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
                         Expanded(
                           child: Text(
@@ -85,20 +93,28 @@ class CarCard extends StatelessWidget {
                         ],
                         if (car.year.isNotEmpty) ...[
                           const SizedBox(width: 6),
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 7,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color: colors.secondaryContainer,
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: Text(
-                              car.year,
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: colors.onSecondaryContainer,
-                                fontWeight: FontWeight.w600,
+                          Flexible(
+                            flex: 0,
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxWidth: 92),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 7,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: colors.secondaryContainer,
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Text(
+                                  car.year,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: colors.onSecondaryContainer,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
                               ),
                             ),
                           ),
@@ -135,43 +151,42 @@ class CarCard extends StatelessWidget {
                         spacing: 6,
                         runSpacing: 4,
                         children: wireEntries.take(3).map((e) {
-                          final dots = detectWireColors(e.field.raw);
-                          return Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color: colors.surfaceContainerHighest.withValues(alpha: 0.7),
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (dots.isNotEmpty) ...[
-                                  Container(
-                                    width: 7,
-                                    height: 7,
-                                    decoration: BoxDecoration(
-                                      color: dots.first,
-                                      shape: BoxShape.circle,
-                                      border: Border.all(
-                                        color: colors.outline.withValues(alpha: 0.4),
-                                        width: 0.6,
+                          final spec = parseWireColorSpec(e.field.raw);
+                          return ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 195),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 7,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: colors.surfaceContainerHighest
+                                    .withValues(alpha: 0.72),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  if (spec != null) ...[
+                                    WireColorCapsule(
+                                      spec: spec,
+                                      width: 18,
+                                      height: 8,
+                                    ),
+                                    const SizedBox(width: 5),
+                                  ],
+                                  Flexible(
+                                    child: Text(
+                                      '${e.label}: ${e.field.raw}',
+                                      style: theme.textTheme.labelSmall?.copyWith(
+                                        color: colors.onSurfaceVariant,
                                       ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
                                     ),
                                   ),
-                                  const SizedBox(width: 4),
                                 ],
-                                Text(
-                                  '${e.label}: ${e.field.raw}',
-                                  style: theme.textTheme.labelSmall?.copyWith(
-                                    color: colors.onSurfaceVariant,
-                                  ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ],
+                              ),
                             ),
                           );
                         }).toList(),
@@ -184,7 +199,7 @@ class CarCard extends StatelessWidget {
                           vertical: 2,
                         ),
                         decoration: BoxDecoration(
-                          color: Colors.amber.withValues(alpha: 0.16),
+                          color: Colors.amber.withValues(alpha: 0.14),
                           borderRadius: BorderRadius.circular(6),
                         ),
                         child: Text(
@@ -214,39 +229,38 @@ class CarCard extends StatelessWidget {
 
 class _CarThumbnail extends StatelessWidget {
   final String photoUrl;
+  final String brand;
+  final String brandLogoUrl;
 
-  const _CarThumbnail({required this.photoUrl});
+  const _CarThumbnail({
+    required this.photoUrl,
+    required this.brand,
+    required this.brandLogoUrl,
+  });
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
 
     if (photoUrl.trim().isEmpty) {
-      return Container(
-        width: 72,
-        height: 72,
-        decoration: BoxDecoration(
-          color: colors.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Icon(
-          Icons.directions_car_filled_outlined,
-          size: 32,
-          color: colors.onSurfaceVariant.withValues(alpha: 0.55),
-        ),
+      return BrandLogoAvatar(
+        brand: brand,
+        logoUrl: brandLogoUrl,
+        size: 68,
+        borderRadius: BorderRadius.circular(12),
       );
     }
 
     return ClipRRect(
-      borderRadius: BorderRadius.circular(10),
+      borderRadius: BorderRadius.circular(12),
       child: CachedNetworkImage(
         imageUrl: photoUrl,
-        width: 72,
-        height: 72,
+        width: 68,
+        height: 68,
         fit: BoxFit.cover,
         placeholder: (_, _) => Container(
-          width: 72,
-          height: 72,
+          width: 68,
+          height: 68,
           color: colors.surfaceContainerHighest,
           child: const Center(
             child: SizedBox(
@@ -256,14 +270,11 @@ class _CarThumbnail extends StatelessWidget {
             ),
           ),
         ),
-        errorWidget: (_, _, _) => Container(
-          width: 72,
-          height: 72,
-          color: colors.surfaceContainerHighest,
-          child: Icon(
-            Icons.broken_image_outlined,
-            color: colors.onSurfaceVariant,
-          ),
+        errorWidget: (_, _, _) => BrandLogoAvatar(
+          brand: brand,
+          logoUrl: brandLogoUrl,
+          size: 68,
+          borderRadius: BorderRadius.circular(12),
         ),
       ),
     );

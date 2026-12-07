@@ -158,7 +158,7 @@ class FirestoreSyncService {
     }
   }
 
-  Future<List<SyncLogEntry>> fetchSyncLogs({int limit = 15}) async {
+  Future<List<SyncLogEntry>> fetchSyncLogs({int limit = 10}) async {
     if (!_firebaseReady) {
       final ok = await initFirebase();
       if (!ok) return [];
