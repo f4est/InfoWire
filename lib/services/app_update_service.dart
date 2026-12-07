@@ -27,32 +27,41 @@ class AppUpdateService {
     return info.version;
   }
 
-  /// Checks GitHub Releases API (`owner/repo`) for a newer APK release.
+  /// Checks GitHub Releases for a newer APK release.
+  /// Uses GitHub's web redirect first (no 60 req/hr IP rate limit),
+  /// falling back to the REST API if needed.
   Future<AppReleaseInfo> checkForUpdate(String githubRepo) async {
     final repo = githubRepo.trim();
     if (repo.isEmpty || !repo.contains('/')) {
-      throw Exception(
-        'Укажите репозиторий GitHub в формате owner/repo в Настройках.',
-      );
+      throw Exception('Некорректный репозиторий обновлений');
     }
 
     final currentVersion = await getCurrentVersion();
+
+    // 1. Primary: check 302 redirect on github.com/<repo>/releases/latest (no API rate limit)
+    final redirectResult = await _checkViaWebRedirect(repo, currentVersion);
+    if (redirectResult != null) {
+      return redirectResult;
+    }
+
+    // 2. Fallback: GitHub REST API
     final uri = Uri.parse('https://api.github.com/repos/$repo/releases/latest');
     final res = await http.get(
       uri,
-      headers: {'Accept': 'application/vnd.github+json'},
+      headers: {
+        'Accept': 'application/vnd.github+json',
+        'User-Agent': 'InfoWire-Android-Updater',
+      },
     ).timeout(const Duration(seconds: 15));
 
-    if (res.statusCode == 404) {
-      throw Exception('Релизы в репозитории $repo не найдены.');
-    }
     if (res.statusCode != 200) {
-      throw Exception('GitHub API вернул ${res.statusCode}');
+      throw Exception('Сервер обновлений вернул ${res.statusCode}');
     }
 
     final data = jsonDecode(res.body) as Map<String, dynamic>;
     final rawTag = (data['tag_name'] ?? '').toString();
-    final latestVersion = rawTag.replaceFirst(RegExp(r'^v', caseSensitive: false), '');
+    final latestVersion =
+        rawTag.replaceFirst(RegExp(r'^v', caseSensitive: false), '');
     final notes = (data['body'] ?? '').toString();
 
     String apkUrl = '';
@@ -79,6 +88,45 @@ class AppUpdateService {
     );
   }
 
+  Future<AppReleaseInfo?> _checkViaWebRedirect(
+    String repo,
+    String currentVersion,
+  ) async {
+    final ioClient = HttpClient()..connectionTimeout = const Duration(seconds: 12);
+    try {
+      final req = await ioClient.headUrl(
+        Uri.parse('https://github.com/$repo/releases/latest'),
+      );
+      req.followRedirects = false;
+      req.headers.set(HttpHeaders.userAgentHeader, 'InfoWire-Android-Updater');
+      final resp = await req.close().timeout(const Duration(seconds: 12));
+      final location = resp.headers.value(HttpHeaders.locationHeader) ?? '';
+      await resp.drain<void>();
+
+      final match = RegExp(r'/releases/tag/([^/?#]+)').firstMatch(location);
+      if (match == null) return null;
+
+      final rawTag = Uri.decodeComponent(match.group(1)!);
+      final latestVersion =
+          rawTag.replaceFirst(RegExp(r'^v', caseSensitive: false), '');
+      final apkUrl =
+          'https://github.com/$repo/releases/download/$rawTag/app-release.apk';
+      final hasUpdate = _isNewerVersion(latestVersion, currentVersion);
+
+      return AppReleaseInfo(
+        currentVersion: currentVersion,
+        latestVersion: latestVersion,
+        releaseNotes: '',
+        apkDownloadUrl: apkUrl,
+        hasUpdate: hasUpdate,
+      );
+    } catch (_) {
+      return null;
+    } finally {
+      ioClient.close(force: true);
+    }
+  }
+
   /// Downloads APK and opens Android's package installer.
   Future<void> downloadAndInstallApk({
     required String apkUrl,
@@ -86,7 +134,8 @@ class AppUpdateService {
   }) async {
     final client = http.Client();
     try {
-      final request = http.Request('GET', Uri.parse(apkUrl));
+      final request = http.Request('GET', Uri.parse(apkUrl))
+        ..headers['User-Agent'] = 'InfoWire-Android-Updater';
       final response = await client.send(request);
       if (response.statusCode != 200) {
         throw Exception('Не удалось скачать APK (${response.statusCode})');
