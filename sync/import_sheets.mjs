@@ -124,6 +124,15 @@ async function main() {
           return;
         }
 
+        // Preserve per-wire photoUrl if previously uploaded in the app
+        const mergedWires = {};
+        for (const [wKey, wVal] of Object.entries(rec.wires)) {
+          const existingWirePhoto = existingData?.wires?.[wKey]?.photoUrl || '';
+          mergedWires[wKey] = existingWirePhoto
+            ? { ...wVal, photoUrl: existingWirePhoto }
+            : wVal;
+        }
+
         const payload = {
           docId: rec.docId,
           normalizedKey: rec.normalizedKey,
@@ -134,7 +143,7 @@ async function main() {
           modelRaw: rec.modelRaw,
           year: rec.year,
           yearNormalized: rec.yearNormalized,
-          wires: rec.wires,
+          wires: mergedWires,
           side: rec.side,
           source: 'google_sheet',
           lastSheetSyncAt: nowTs,

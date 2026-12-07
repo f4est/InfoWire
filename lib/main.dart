@@ -163,6 +163,11 @@ class _InfoWireAppState extends State<InfoWireApp> with WidgetsBindingObserver {
               borderRadius: BorderRadius.circular(14),
             ),
           ),
+          inputDecorationTheme: InputDecorationTheme(
+            fillColor: scheme.brightness == Brightness.light
+                ? Colors.white
+                : scheme.surfaceContainerHighest,
+          ),
           navigationBarTheme: NavigationBarThemeData(
             backgroundColor: scheme.surfaceContainerLow,
             indicatorColor: scheme.primaryContainer,
@@ -170,14 +175,19 @@ class _InfoWireAppState extends State<InfoWireApp> with WidgetsBindingObserver {
           ),
         );
 
-    return MaterialApp(
-      navigatorKey: _navKey,
-      title: 'InfoWire',
-      debugShowCheckedModeBanner: false,
-      theme: buildTheme(lightScheme),
-      darkTheme: buildTheme(darkScheme),
-      themeMode: ThemeMode.system,
-      home: HomeShell(appState: widget.appState),
+    return ListenableBuilder(
+      listenable: widget.appState,
+      builder: (context, _) {
+        return MaterialApp(
+          navigatorKey: _navKey,
+          title: 'InfoWire',
+          debugShowCheckedModeBanner: false,
+          theme: buildTheme(lightScheme),
+          darkTheme: buildTheme(darkScheme),
+          themeMode: widget.appState.themeMode,
+          home: HomeShell(appState: widget.appState),
+        );
+      },
     );
   }
 }

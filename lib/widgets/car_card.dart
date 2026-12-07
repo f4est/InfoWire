@@ -24,6 +24,8 @@ class CarCard extends StatelessWidget {
       if (car.ignition.isNotEmpty) (label: 'Заж', field: car.ignition),
       if (car.plus.isNotEmpty) (label: '+', field: car.plus),
       if (car.minus.isNotEmpty) (label: '-', field: car.minus),
+      if (car.canH.isNotEmpty) (label: 'CAN-H', field: car.canH),
+      if (car.canL.isNotEmpty) (label: 'CAN-L', field: car.canL),
     ];
 
     return Card(
@@ -61,6 +63,26 @@ class CarCard extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                           ),
                         ),
+                        if (car.hasCanData) ...[
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                            decoration: BoxDecoration(
+                              color: colors.primaryContainer,
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: Text(
+                              'CAN',
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: colors.onPrimaryContainer,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
                         if (car.year.isNotEmpty) ...[
                           const SizedBox(width: 6),
                           Container(

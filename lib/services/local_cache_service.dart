@@ -12,6 +12,7 @@ class LocalCacheService {
   static const _keyCloudinaryPreset = 'cloudinary_upload_preset';
   static const _keyNightAutoUpdate = 'night_auto_update';
   static const _keyLastNightCheckDay = 'last_night_check_day';
+  static const _keyThemeMode = 'app_theme_mode';
 
   Future<File> _getCacheFile() async {
     final dir = await getApplicationDocumentsDirectory();
@@ -114,5 +115,15 @@ class LocalCacheService {
   Future<void> setLastNightCheckDay(String dayKey) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_keyLastNightCheckDay, dayKey);
+  }
+
+  Future<String> getThemeModeName() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(_keyThemeMode) ?? 'system';
+  }
+
+  Future<void> setThemeModeName(String modeName) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_keyThemeMode, modeName);
   }
 }

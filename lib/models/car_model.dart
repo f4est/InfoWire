@@ -4,21 +4,24 @@ class WireField {
   final String raw;
   final String normalized;
   final List<String> variants;
+  final String photoUrl;
 
   const WireField({
     required this.raw,
     required this.normalized,
     required this.variants,
+    this.photoUrl = '',
   });
 
   static const empty = WireField(raw: '', normalized: '', variants: []);
 
-  factory WireField.fromRaw(String? rawValue) {
+  factory WireField.fromRaw(String? rawValue, {String photoUrl = ''}) {
     final parsed = parseFieldWithRaw(rawValue);
     return WireField(
       raw: parsed.raw,
       normalized: parsed.normalized,
       variants: parsed.variants,
+      photoUrl: photoUrl.trim(),
     );
   }
 
@@ -33,17 +36,26 @@ class WireField {
     final variants = rawVariants is List
         ? rawVariants.map((e) => e.toString()).where((e) => e.isNotEmpty).toList()
         : parseFieldWithRaw(raw).variants;
-    return WireField(raw: raw, normalized: normalized, variants: variants);
+    final photoUrl = (map['photoUrl'] ?? '').toString().trim();
+    return WireField(
+      raw: raw,
+      normalized: normalized,
+      variants: variants,
+      photoUrl: photoUrl,
+    );
   }
 
   Map<String, dynamic> toMap() => {
         'raw': raw,
         'normalized': normalized,
         'variants': variants,
+        'photoUrl': photoUrl.trim(),
       };
 
   bool get isNotEmpty => raw.trim().isNotEmpty;
   bool get isEmpty => raw.trim().isEmpty;
+  bool get hasPhoto => photoUrl.trim().isNotEmpty;
+  bool get hasAnyContent => isNotEmpty || hasPhoto;
 }
 
 class CarModel {
@@ -61,6 +73,10 @@ class CarModel {
   final WireField ignition;
   final WireField plus;
   final WireField minus;
+  final WireField canH;
+  final WireField canL;
+  final WireField canPlus;
+  final WireField canMinus;
   final WireField side;
   final String photoUrl;
   final String notes;
@@ -79,6 +95,10 @@ class CarModel {
     ignition.normalized,
     plus.normalized,
     minus.normalized,
+    canH.normalized,
+    canL.normalized,
+    canPlus.normalized,
+    canMinus.normalized,
     side.normalized,
     normalizeText(notes),
   ].join(' ');
@@ -98,6 +118,10 @@ class CarModel {
     this.ignition = WireField.empty,
     required this.plus,
     required this.minus,
+    this.canH = WireField.empty,
+    this.canL = WireField.empty,
+    this.canPlus = WireField.empty,
+    this.canMinus = WireField.empty,
     required this.side,
     required this.photoUrl,
     required this.notes,
@@ -107,14 +131,34 @@ class CarModel {
     required this.updatedAtMillis,
   });
 
-  bool get hasPhoto => photoUrl.trim().isNotEmpty;
+  bool get hasMainPhoto => photoUrl.trim().isNotEmpty;
+
+  bool get hasAnyWirePhoto =>
+      starter.hasPhoto ||
+      fuelPump.hasPhoto ||
+      ignition.hasPhoto ||
+      plus.hasPhoto ||
+      minus.hasPhoto ||
+      canH.hasPhoto ||
+      canL.hasPhoto ||
+      canPlus.hasPhoto ||
+      canMinus.hasPhoto;
+
+  bool get hasPhoto => hasMainPhoto || hasAnyWirePhoto;
+
+  bool get hasCanData =>
+      canH.hasAnyContent ||
+      canL.hasAnyContent ||
+      canPlus.hasAnyContent ||
+      canMinus.hasAnyContent;
 
   bool get isIncomplete =>
-      starter.isEmpty &&
-      fuelPump.isEmpty &&
-      ignition.isEmpty &&
-      plus.isEmpty &&
-      minus.isEmpty;
+      !starter.hasAnyContent &&
+      !fuelPump.hasAnyContent &&
+      !ignition.hasAnyContent &&
+      !plus.hasAnyContent &&
+      !minus.hasAnyContent &&
+      !hasCanData;
 
   ({int min, int max})? get yearRange {
     final matches = RegExp(r'(19|20)\d{2}').allMatches(year);
@@ -123,7 +167,8 @@ class CarModel {
     return (min: nums.first, max: nums.last);
   }
 
-  String get displayTitle => year.isNotEmpty ? '$brand $model ($year)' : '$brand $model';
+  String get displayTitle =>
+      year.isNotEmpty ? '$brand $model ($year)' : '$brand $model';
 
   bool matchesQuery(String normalizedQuery) {
     if (normalizedQuery.isEmpty) return true;
@@ -136,6 +181,8 @@ class CarModel {
 
   factory CarModel.fromMap(Map<String, dynamic> map, {String? fallbackId}) {
     final wires = (map['wires'] is Map) ? map['wires'] as Map : const {};
+    final canWires =
+        (map['canWires'] is Map) ? map['canWires'] as Map : const {};
     final brand = (map['brand'] ?? '').toString();
     final model = (map['model'] ?? '').toString();
     final year = (map['year'] ?? '').toString();
@@ -151,7 +198,8 @@ class CarModel {
       return 0;
     }
 
-    final updatedMillis = parseMillis(map['updatedAt'] ?? map['updatedAtMillis']);
+    final updatedMillis =
+        parseMillis(map['updatedAt'] ?? map['updatedAtMillis']);
     final createdMillis =
         parseMillis(map['createdAt'] ?? map['createdAtMillis']);
 
@@ -159,9 +207,11 @@ class CarModel {
       docId: (map['docId'] ?? fallbackId ?? keyInfo.docId).toString(),
       normalizedKey: (map['normalizedKey'] ?? keyInfo.key).toString(),
       brand: brand,
-      brandNormalized: (map['brandNormalized'] ?? keyInfo.normBrand).toString(),
+      brandNormalized:
+          (map['brandNormalized'] ?? keyInfo.normBrand).toString(),
       model: model,
-      modelNormalized: (map['modelNormalized'] ?? keyInfo.normModel).toString(),
+      modelNormalized:
+          (map['modelNormalized'] ?? keyInfo.normModel).toString(),
       modelRaw: (map['modelRaw'] ?? model).toString(),
       year: year,
       yearNormalized: (map['yearNormalized'] ?? keyInfo.normYear).toString(),
@@ -170,6 +220,10 @@ class CarModel {
       ignition: WireField.fromMap(wires['ignition']),
       plus: WireField.fromMap(wires['plus']),
       minus: WireField.fromMap(wires['minus']),
+      canH: WireField.fromMap(canWires['canH']),
+      canL: WireField.fromMap(canWires['canL']),
+      canPlus: WireField.fromMap(canWires['canPlus']),
+      canMinus: WireField.fromMap(canWires['canMinus']),
       side: WireField.fromMap(map['side']),
       photoUrl: (map['photoUrl'] ?? '').toString(),
       notes: (map['notes'] ?? '').toString(),
@@ -197,6 +251,12 @@ class CarModel {
           'plus': plus.toMap(),
           'minus': minus.toMap(),
         },
+        'canWires': {
+          'canH': canH.toMap(),
+          'canL': canL.toMap(),
+          'canPlus': canPlus.toMap(),
+          'canMinus': canMinus.toMap(),
+        },
         'side': side.toMap(),
         'photoUrl': photoUrl,
         'notes': notes,
@@ -222,6 +282,12 @@ class CarModel {
           'ignition': ignition.toMap(),
           'plus': plus.toMap(),
           'minus': minus.toMap(),
+        },
+        'canWires': {
+          'canH': canH.toMap(),
+          'canL': canL.toMap(),
+          'canPlus': canPlus.toMap(),
+          'canMinus': canMinus.toMap(),
         },
         'side': side.toMap(),
         'photoUrl': photoUrl,
@@ -257,13 +323,16 @@ class SyncLogEntry {
       id: id,
       status: (map['status'] ?? 'unknown').toString(),
       timestampIso: (map['timestampIso'] ?? '').toString(),
-      totalRows: (map['totalRows'] is num) ? (map['totalRows'] as num).toInt() : 0,
-      upsertedCount:
-          (map['upsertedCount'] is num) ? (map['upsertedCount'] as num).toInt() : 0,
+      totalRows:
+          (map['totalRows'] is num) ? (map['totalRows'] as num).toInt() : 0,
+      upsertedCount: (map['upsertedCount'] is num)
+          ? (map['upsertedCount'] as num).toInt()
+          : 0,
       preservedManualCount: (map['preservedManualCount'] is num)
           ? (map['preservedManualCount'] as num).toInt()
           : 0,
-      durationMs: (map['durationMs'] is num) ? (map['durationMs'] as num).toInt() : 0,
+      durationMs:
+          (map['durationMs'] is num) ? (map['durationMs'] as num).toInt() : 0,
       error: (map['error'] ?? '').toString(),
     );
   }

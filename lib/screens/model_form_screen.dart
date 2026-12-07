@@ -30,16 +30,29 @@ class _ModelFormScreenState extends State<ModelFormScreen> {
   late final TextEditingController _modelCtrl;
   late final TextEditingController _yearCtrl;
   late final TextEditingController _sideCtrl;
+
+  // Main wires
   late final TextEditingController _starterCtrl;
   late final TextEditingController _fuelPumpCtrl;
   late final TextEditingController _ignitionCtrl;
   late final TextEditingController _plusCtrl;
   late final TextEditingController _minusCtrl;
+
+  // CAN wires
+  late final TextEditingController _canHCtrl;
+  late final TextEditingController _canLCtrl;
+  late final TextEditingController _canPlusCtrl;
+  late final TextEditingController _canMinusCtrl;
+
   late final TextEditingController _notesCtrl;
 
+  // Per-wire photos + main photo
+  final Map<String, String> _wirePhotos = {};
+  String? _uploadingKey;
   String _photoUrl = '';
-  bool _isUploadingPhoto = false;
+  bool _isUploadingMainPhoto = false;
   bool _isSaving = false;
+  int _wireTabIndex = 0;
 
   @override
   void initState() {
@@ -49,11 +62,30 @@ class _ModelFormScreenState extends State<ModelFormScreen> {
     _modelCtrl = TextEditingController(text: c?.model ?? '');
     _yearCtrl = TextEditingController(text: c?.year ?? '');
     _sideCtrl = TextEditingController(text: c?.side.raw ?? '');
+
     _starterCtrl = TextEditingController(text: c?.starter.raw ?? '');
     _fuelPumpCtrl = TextEditingController(text: c?.fuelPump.raw ?? '');
     _ignitionCtrl = TextEditingController(text: c?.ignition.raw ?? '');
     _plusCtrl = TextEditingController(text: c?.plus.raw ?? '');
     _minusCtrl = TextEditingController(text: c?.minus.raw ?? '');
+
+    _canHCtrl = TextEditingController(text: c?.canH.raw ?? '');
+    _canLCtrl = TextEditingController(text: c?.canL.raw ?? '');
+    _canPlusCtrl = TextEditingController(text: c?.canPlus.raw ?? '');
+    _canMinusCtrl = TextEditingController(text: c?.canMinus.raw ?? '');
+
+    if (c != null) {
+      _wirePhotos['starter'] = c.starter.photoUrl;
+      _wirePhotos['fuelPump'] = c.fuelPump.photoUrl;
+      _wirePhotos['ignition'] = c.ignition.photoUrl;
+      _wirePhotos['plus'] = c.plus.photoUrl;
+      _wirePhotos['minus'] = c.minus.photoUrl;
+      _wirePhotos['canH'] = c.canH.photoUrl;
+      _wirePhotos['canL'] = c.canL.photoUrl;
+      _wirePhotos['canPlus'] = c.canPlus.photoUrl;
+      _wirePhotos['canMinus'] = c.canMinus.photoUrl;
+    }
+
     _photoUrl = c?.photoUrl ?? '';
     _notesCtrl = TextEditingController(text: c?.notes ?? '');
   }
@@ -69,27 +101,33 @@ class _ModelFormScreenState extends State<ModelFormScreen> {
     _ignitionCtrl.dispose();
     _plusCtrl.dispose();
     _minusCtrl.dispose();
+    _canHCtrl.dispose();
+    _canLCtrl.dispose();
+    _canPlusCtrl.dispose();
+    _canMinusCtrl.dispose();
     _notesCtrl.dispose();
     super.dispose();
   }
 
-  Future<void> _pickAndUploadPhoto(ImageSource source) async {
+  Future<String?> _pickCompressUpload(ImageSource source) async {
     final picked = await _picker.pickImage(source: source);
-    if (picked == null) return;
+    if (picked == null) return null;
+    final cfg = await widget.appState.cacheService.getCloudinaryConfig();
+    return _cloudinary.compressAndUpload(
+      sourceFile: File(picked.path),
+      cloudName: cfg.cloudName,
+      uploadPreset: cfg.uploadPreset,
+    );
+  }
 
-    setState(() => _isUploadingPhoto = true);
+  Future<void> _pickMainPhoto(ImageSource source) async {
+    setState(() => _isUploadingMainPhoto = true);
     try {
-      final cfg = await widget.appState.cacheService.getCloudinaryConfig();
-      final url = await _cloudinary.compressAndUpload(
-        sourceFile: File(picked.path),
-        cloudName: cfg.cloudName,
-        uploadPreset: cfg.uploadPreset,
-      );
-      if (!mounted) return;
-      _photoUrl = url;
-      setState(() {});
+      final url = await _pickCompressUpload(source);
+      if (url == null || !mounted) return;
+      setState(() => _photoUrl = url);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Фото сжато и загружено')),
+        const SnackBar(content: Text('Общее фото загружено')),
       );
     } catch (e) {
       if (!mounted) return;
@@ -97,7 +135,48 @@ class _ModelFormScreenState extends State<ModelFormScreen> {
         SnackBar(content: Text('Ошибка загрузки: $e')),
       );
     } finally {
-      if (mounted) setState(() => _isUploadingPhoto = false);
+      if (mounted) setState(() => _isUploadingMainPhoto = false);
+    }
+  }
+
+  Future<void> _pickWirePhoto(String wireKey) async {
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.camera_alt_outlined),
+              title: const Text('Сделать фото (Камера)'),
+              onTap: () => Navigator.pop(ctx, ImageSource.camera),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('Выбрать из галереи'),
+              onTap: () => Navigator.pop(ctx, ImageSource.gallery),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (source == null) return;
+
+    setState(() => _uploadingKey = wireKey);
+    try {
+      final url = await _pickCompressUpload(source);
+      if (url == null || !mounted) return;
+      setState(() => _wirePhotos[wireKey] = url);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Фото провода загружено')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Ошибка загрузки: $e')),
+      );
+    } finally {
+      if (mounted) setState(() => _uploadingKey = null);
     }
   }
 
@@ -120,11 +199,42 @@ class _ModelFormScreenState extends State<ModelFormScreen> {
       modelRaw: widget.existingCar?.modelRaw ?? '$model $year'.trim(),
       year: year,
       yearNormalized: keyInfo.normYear,
-      starter: WireField.fromRaw(_starterCtrl.text),
-      fuelPump: WireField.fromRaw(_fuelPumpCtrl.text),
-      ignition: WireField.fromRaw(_ignitionCtrl.text),
-      plus: WireField.fromRaw(_plusCtrl.text),
-      minus: WireField.fromRaw(_minusCtrl.text),
+      starter: WireField.fromRaw(
+        _starterCtrl.text,
+        photoUrl: _wirePhotos['starter'] ?? '',
+      ),
+      fuelPump: WireField.fromRaw(
+        _fuelPumpCtrl.text,
+        photoUrl: _wirePhotos['fuelPump'] ?? '',
+      ),
+      ignition: WireField.fromRaw(
+        _ignitionCtrl.text,
+        photoUrl: _wirePhotos['ignition'] ?? '',
+      ),
+      plus: WireField.fromRaw(
+        _plusCtrl.text,
+        photoUrl: _wirePhotos['plus'] ?? '',
+      ),
+      minus: WireField.fromRaw(
+        _minusCtrl.text,
+        photoUrl: _wirePhotos['minus'] ?? '',
+      ),
+      canH: WireField.fromRaw(
+        _canHCtrl.text,
+        photoUrl: _wirePhotos['canH'] ?? '',
+      ),
+      canL: WireField.fromRaw(
+        _canLCtrl.text,
+        photoUrl: _wirePhotos['canL'] ?? '',
+      ),
+      canPlus: WireField.fromRaw(
+        _canPlusCtrl.text,
+        photoUrl: _wirePhotos['canPlus'] ?? '',
+      ),
+      canMinus: WireField.fromRaw(
+        _canMinusCtrl.text,
+        photoUrl: _wirePhotos['canMinus'] ?? '',
+      ),
       side: WireField.fromRaw(_sideCtrl.text),
       photoUrl: _photoUrl.trim(),
       notes: _notesCtrl.text.trim(),
@@ -229,54 +339,146 @@ class _ModelFormScreenState extends State<ModelFormScreen> {
                   )
                   .toList(),
             ),
-            const SizedBox(height: 12),
-            TextFormField(
-              controller: _starterCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Провод стартера',
-                border: OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: 12),
-            TextFormField(
-              controller: _fuelPumpCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Провод бензонасоса',
-                border: OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: 12),
-            TextFormField(
-              controller: _ignitionCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Провод зажигания',
-                border: OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: 12),
-            TextFormField(
-              controller: _plusCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Провод плюс (+)',
-                border: OutlineInputBorder(),
-              ),
-            ),
-            const SizedBox(height: 12),
-            TextFormField(
-              controller: _minusCtrl,
-              decoration: const InputDecoration(
-                labelText: 'Провод минус (-)',
-                border: OutlineInputBorder(),
-              ),
-            ),
             const SizedBox(height: 16),
+
+            // Category Switcher (Main wires <-> CAN wires)
+            SizedBox(
+              width: double.infinity,
+              child: SegmentedButton<int>(
+                segments: const [
+                  ButtonSegment(
+                    value: 0,
+                    icon: Icon(Icons.cable_outlined, size: 18),
+                    label: Text('Основные провода'),
+                  ),
+                  ButtonSegment(
+                    value: 1,
+                    icon: Icon(Icons.memory_outlined, size: 18),
+                    label: Text('Подключение CAN'),
+                  ),
+                ],
+                selected: {_wireTabIndex},
+                onSelectionChanged: (s) =>
+                    setState(() => _wireTabIndex = s.first),
+              ),
+            ),
+            const SizedBox(height: 12),
+
+            GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onHorizontalDragEnd: (details) {
+                final vx = details.primaryVelocity ?? 0;
+                if (vx < -180 && _wireTabIndex == 0) {
+                  setState(() => _wireTabIndex = 1);
+                } else if (vx > 180 && _wireTabIndex == 1) {
+                  setState(() => _wireTabIndex = 0);
+                }
+              },
+              child: _wireTabIndex == 0
+                  ? Column(
+                      children: [
+                        _WireInputField(
+                          label: 'Провод стартера',
+                          controller: _starterCtrl,
+                          photoUrl: _wirePhotos['starter'] ?? '',
+                          isUploading: _uploadingKey == 'starter',
+                          onPickPhoto: () => _pickWirePhoto('starter'),
+                          onRemovePhoto: () =>
+                              setState(() => _wirePhotos['starter'] = ''),
+                        ),
+                        _WireInputField(
+                          label: 'Провод бензонасоса',
+                          controller: _fuelPumpCtrl,
+                          photoUrl: _wirePhotos['fuelPump'] ?? '',
+                          isUploading: _uploadingKey == 'fuelPump',
+                          onPickPhoto: () => _pickWirePhoto('fuelPump'),
+                          onRemovePhoto: () =>
+                              setState(() => _wirePhotos['fuelPump'] = ''),
+                        ),
+                        _WireInputField(
+                          label: 'Провод зажигания',
+                          controller: _ignitionCtrl,
+                          photoUrl: _wirePhotos['ignition'] ?? '',
+                          isUploading: _uploadingKey == 'ignition',
+                          onPickPhoto: () => _pickWirePhoto('ignition'),
+                          onRemovePhoto: () =>
+                              setState(() => _wirePhotos['ignition'] = ''),
+                        ),
+                        _WireInputField(
+                          label: 'Провод плюс (+)',
+                          controller: _plusCtrl,
+                          photoUrl: _wirePhotos['plus'] ?? '',
+                          isUploading: _uploadingKey == 'plus',
+                          onPickPhoto: () => _pickWirePhoto('plus'),
+                          onRemovePhoto: () =>
+                              setState(() => _wirePhotos['plus'] = ''),
+                        ),
+                        _WireInputField(
+                          label: 'Провод минус (-)',
+                          controller: _minusCtrl,
+                          photoUrl: _wirePhotos['minus'] ?? '',
+                          isUploading: _uploadingKey == 'minus',
+                          onPickPhoto: () => _pickWirePhoto('minus'),
+                          onRemovePhoto: () =>
+                              setState(() => _wirePhotos['minus'] = ''),
+                        ),
+                      ],
+                    )
+                  : Column(
+                      children: [
+                        _WireInputField(
+                          label: 'CAN-H',
+                          controller: _canHCtrl,
+                          photoUrl: _wirePhotos['canH'] ?? '',
+                          isUploading: _uploadingKey == 'canH',
+                          onPickPhoto: () => _pickWirePhoto('canH'),
+                          onRemovePhoto: () =>
+                              setState(() => _wirePhotos['canH'] = ''),
+                        ),
+                        _WireInputField(
+                          label: 'CAN-L',
+                          controller: _canLCtrl,
+                          photoUrl: _wirePhotos['canL'] ?? '',
+                          isUploading: _uploadingKey == 'canL',
+                          onPickPhoto: () => _pickWirePhoto('canL'),
+                          onRemovePhoto: () =>
+                              setState(() => _wirePhotos['canL'] = ''),
+                        ),
+                        _WireInputField(
+                          label: 'CAN Плюс (+)',
+                          controller: _canPlusCtrl,
+                          photoUrl: _wirePhotos['canPlus'] ?? '',
+                          isUploading: _uploadingKey == 'canPlus',
+                          onPickPhoto: () => _pickWirePhoto('canPlus'),
+                          onRemovePhoto: () =>
+                              setState(() => _wirePhotos['canPlus'] = ''),
+                        ),
+                        _WireInputField(
+                          label: 'CAN Минус (-)',
+                          controller: _canMinusCtrl,
+                          photoUrl: _wirePhotos['canMinus'] ?? '',
+                          isUploading: _uploadingKey == 'canMinus',
+                          onPickPhoto: () => _pickWirePhoto('canMinus'),
+                          onRemovePhoto: () =>
+                              setState(() => _wirePhotos['canMinus'] = ''),
+                        ),
+                      ],
+                    ),
+            ),
+
+            const SizedBox(height: 8),
+            Text(
+              'Общее фото автомобиля',
+              style: Theme.of(context).textTheme.labelLarge,
+            ),
+            const SizedBox(height: 8),
             Row(
               children: [
                 Expanded(
                   child: OutlinedButton.icon(
-                    onPressed: _isUploadingPhoto
+                    onPressed: _isUploadingMainPhoto
                         ? null
-                        : () => _pickAndUploadPhoto(ImageSource.camera),
+                        : () => _pickMainPhoto(ImageSource.camera),
                     icon: const Icon(Icons.camera_alt_outlined),
                     label: const Text('Камера'),
                   ),
@@ -284,16 +486,16 @@ class _ModelFormScreenState extends State<ModelFormScreen> {
                 const SizedBox(width: 10),
                 Expanded(
                   child: OutlinedButton.icon(
-                    onPressed: _isUploadingPhoto
+                    onPressed: _isUploadingMainPhoto
                         ? null
-                        : () => _pickAndUploadPhoto(ImageSource.gallery),
+                        : () => _pickMainPhoto(ImageSource.gallery),
                     icon: const Icon(Icons.photo_library_outlined),
                     label: const Text('Галерея'),
                   ),
                 ),
               ],
             ),
-            if (_isUploadingPhoto)
+            if (_isUploadingMainPhoto)
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 8),
                 child: LinearProgressIndicator(),
@@ -334,7 +536,7 @@ class _ModelFormScreenState extends State<ModelFormScreen> {
             ),
             const SizedBox(height: 20),
             FilledButton.icon(
-              onPressed: _isSaving ? null : _save,
+              onPressed: (_isSaving || _uploadingKey != null) ? null : _save,
               icon: _isSaving
                   ? const SizedBox(
                       width: 18,
@@ -346,6 +548,89 @@ class _ModelFormScreenState extends State<ModelFormScreen> {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _WireInputField extends StatelessWidget {
+  final String label;
+  final TextEditingController controller;
+  final String photoUrl;
+  final bool isUploading;
+  final VoidCallback onPickPhoto;
+  final VoidCallback onRemovePhoto;
+
+  const _WireInputField({
+    required this.label,
+    required this.controller,
+    required this.photoUrl,
+    required this.isUploading,
+    required this.onPickPhoto,
+    required this.onRemovePhoto,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final hasPhoto = photoUrl.trim().isNotEmpty;
+    final colors = Theme.of(context).colorScheme;
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          TextFormField(
+            controller: controller,
+            decoration: InputDecoration(
+              labelText: label,
+              border: const OutlineInputBorder(),
+              suffixIcon: isUploading
+                  ? const Padding(
+                      padding: EdgeInsets.all(12),
+                      child: SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                    )
+                  : IconButton(
+                      tooltip: hasPhoto ? 'Заменить фото провода' : 'Прикрепить фото провода',
+                      onPressed: onPickPhoto,
+                      icon: Icon(
+                        hasPhoto ? Icons.photo_camera : Icons.add_a_photo_outlined,
+                        color: hasPhoto ? colors.primary : null,
+                      ),
+                    ),
+            ),
+          ),
+          if (hasPhoto) ...[
+            const SizedBox(height: 6),
+            Stack(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: CachedNetworkImage(
+                    imageUrl: photoUrl,
+                    height: 110,
+                    width: double.infinity,
+                    fit: BoxFit.cover,
+                  ),
+                ),
+                Positioned(
+                  top: 4,
+                  right: 4,
+                  child: IconButton.filled(
+                    visualDensity: VisualDensity.compact,
+                    tooltip: 'Удалить фото провода',
+                    onPressed: onRemovePhoto,
+                    icon: const Icon(Icons.close, size: 16),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
       ),
     );
   }

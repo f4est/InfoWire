@@ -43,4 +43,40 @@ void main() {
     expect(car.matchesQuery(normalizeText('2010-2017')), isTrue);
     expect(car.matchesQuery(normalizeText('зеленый')), isFalse);
   });
+
+  test('CarModel serializes and restores CAN wires and per-wire photoUrl', () {
+    final original = CarModel(
+      docId: 'id1',
+      normalizedKey: 'hyundai|creta|2021',
+      brand: 'Hyundai',
+      brandNormalized: 'hyundai',
+      model: 'Creta',
+      modelNormalized: 'creta',
+      modelRaw: 'Creta 2021',
+      year: '2021',
+      yearNormalized: '2021',
+      starter: WireField.fromRaw('Синий', photoUrl: 'https://img/starter.jpg'),
+      fuelPump: WireField.empty,
+      plus: WireField.empty,
+      minus: WireField.empty,
+      canH: WireField.fromRaw('Витая пара оранжевый', photoUrl: 'https://img/canh.jpg'),
+      canL: WireField.fromRaw('Витая пара зелёный'),
+      canPlus: WireField.fromRaw('Красный'),
+      canMinus: WireField.fromRaw('Чёрный'),
+      side: WireField.fromRaw('за блоком предохранителей'),
+      photoUrl: '',
+      notes: '',
+      isManuallyEdited: true,
+      source: 'app',
+      updatedAtMillis: 100,
+    );
+
+    final restored = CarModel.fromMap(original.toCacheJson());
+    expect(restored.hasCanData, isTrue);
+    expect(restored.hasPhoto, isTrue);
+    expect(restored.starter.photoUrl, 'https://img/starter.jpg');
+    expect(restored.canH.raw, 'Витая пара оранжевый');
+    expect(restored.canH.photoUrl, 'https://img/canh.jpg');
+    expect(restored.matchesQuery(normalizeText('оранжевый')), isTrue);
+  });
 }

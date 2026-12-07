@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
 import '../models/car_model.dart';
 import '../services/brand_logo_service.dart';
 import '../services/firestore_sync_service.dart';
@@ -24,6 +24,7 @@ class AppState extends ChangeNotifier {
 
   String _searchQuery = '';
   SortMode _sortMode = SortMode.nameAsc;
+  ThemeMode _themeMode = ThemeMode.system;
 
   // Multi-select include/exclude filters
   Set<String> _selectedBrands = {};
@@ -60,6 +61,7 @@ class AppState extends ChangeNotifier {
 
   String get searchQuery => _searchQuery;
   SortMode get sortMode => _sortMode;
+  ThemeMode get themeMode => _themeMode;
 
   Set<String> get selectedBrands => _selectedBrands;
   bool get excludeBrands => _excludeBrands;
@@ -94,6 +96,12 @@ class AppState extends ChangeNotifier {
       brandLogoService.resolveLogoUrl(brand, _brandLogos);
 
   Future<void> init() async {
+    final savedTheme = await cacheService.getThemeModeName();
+    _themeMode = switch (savedTheme) {
+      'light' => ThemeMode.light,
+      'dark' => ThemeMode.dark,
+      _ => ThemeMode.system,
+    };
     _allModels = await cacheService.loadCachedModels();
     _brandLogos = await brandLogoService.loadCachedLogos();
     _lastSyncMillis = await cacheService.getLastSyncMillis();
@@ -102,6 +110,17 @@ class AppState extends ChangeNotifier {
     notifyListeners();
 
     await syncNow(silent: true);
+  }
+
+  Future<void> setThemeMode(ThemeMode mode) async {
+    _themeMode = mode;
+    notifyListeners();
+    final name = switch (mode) {
+      ThemeMode.light => 'light',
+      ThemeMode.dark => 'dark',
+      ThemeMode.system => 'system',
+    };
+    await cacheService.setThemeModeName(name);
   }
 
   Future<int> syncNow({bool forceFull = false, bool silent = false}) async {
