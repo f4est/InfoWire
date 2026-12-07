@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:infowire/models/car_model.dart';
+import 'package:infowire/models/tracker_guide.dart';
 import 'package:infowire/utils/normalizer.dart';
 
 void main() {
@@ -78,5 +79,21 @@ void main() {
     expect(restored.canH.raw, 'Витая пара оранжевый');
     expect(restored.canH.photoUrl, 'https://img/canh.jpg');
     expect(restored.matchesQuery(normalizeText('оранжевый')), isTrue);
+  });
+
+  test('TrackerGuide serializes photos and matches search query', () {
+    final guide = TrackerGuide(
+      id: 'trk_1',
+      title: 'Teltonika FMB920',
+      description: 'APN internet, сервер 192.168.0.1',
+      photos: ['https://img/1.jpg', 'https://img/2.jpg'],
+      createdAtMillis: 100,
+      updatedAtMillis: 200,
+    );
+
+    final restored = TrackerGuide.fromMap(guide.toCacheJson());
+    expect(restored.photos.length, 2);
+    expect(restored.matchesQuery(normalizeText('fmb920 apn')), isTrue);
+    expect(restored.matchesQuery(normalizeText('starline')), isFalse);
   });
 }

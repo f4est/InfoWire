@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../models/car_model.dart';
+import '../models/tracker_guide.dart';
 import '../services/brand_logo_service.dart';
 import '../services/firestore_sync_service.dart';
 import '../services/local_cache_service.dart';
@@ -19,6 +20,7 @@ class AppState extends ChangeNotifier {
 
   List<CarModel> _allModels = [];
   List<CarModel> _filteredModels = [];
+  List<TrackerGuide> _trackerGuides = [];
   List<String> _brands = [];
   Map<String, String> _brandLogos = {};
 
@@ -56,6 +58,7 @@ class AppState extends ChangeNotifier {
   List<CarModel> get allModels => _allModels;
   List<CarModel> get incompleteModels =>
       _allModels.where((m) => m.isIncomplete).toList();
+  List<TrackerGuide> get trackerGuides => _trackerGuides;
   List<String> get brands => _brands;
   Map<String, String> get brandLogos => _brandLogos;
 
@@ -103,6 +106,7 @@ class AppState extends ChangeNotifier {
       _ => ThemeMode.system,
     };
     _allModels = await cacheService.loadCachedModels();
+    _trackerGuides = await cacheService.loadCachedTrackers();
     _brandLogos = await brandLogoService.loadCachedLogos();
     _lastSyncMillis = await cacheService.getLastSyncMillis();
     _rebuildDerivedState();
@@ -136,6 +140,7 @@ class AppState extends ChangeNotifier {
 
     if (syncService.isFirebaseReady) {
       _brandLogos = await brandLogoService.fetchFromFirestore();
+      _trackerGuides = await syncService.fetchTrackerGuides();
     }
 
     _allModels = result.models;
@@ -173,6 +178,28 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     await cacheService.saveCachedModels(_allModels);
     return syncService.deleteModel(docId);
+  }
+
+  Future<String?> saveTrackerGuide(TrackerGuide guide) async {
+    final idx = _trackerGuides.indexWhere((g) => g.id == guide.id);
+    if (idx >= 0) {
+      _trackerGuides[idx] = guide;
+    } else {
+      _trackerGuides.add(guide);
+    }
+    _trackerGuides.sort(
+      (a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()),
+    );
+    notifyListeners();
+    await cacheService.saveCachedTrackers(_trackerGuides);
+    return syncService.upsertTrackerGuide(guide);
+  }
+
+  Future<String?> deleteTrackerGuide(String id) async {
+    _trackerGuides.removeWhere((g) => g.id == id);
+    notifyListeners();
+    await cacheService.saveCachedTrackers(_trackerGuides);
+    return syncService.deleteTrackerGuide(id);
   }
 
   void setSearchQuery(String query) {

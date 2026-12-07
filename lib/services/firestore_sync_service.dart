@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_core/firebase_core.dart';
 import '../models/car_model.dart';
+import '../models/tracker_guide.dart';
 import 'local_cache_service.dart';
 
 class SyncResult {
@@ -17,6 +18,7 @@ class SyncResult {
 
 class FirestoreSyncService {
   static const _collection = 'car_models';
+  static const _trackersCollection = 'tracker_guides';
   static const _logsCollection = 'sync_logs';
 
   final LocalCacheService _cache;
@@ -172,6 +174,63 @@ class FirestoreSyncService {
           .toList();
     } catch (_) {
       return [];
+    }
+  }
+
+  Future<List<TrackerGuide>> fetchTrackerGuides() async {
+    if (!_firebaseReady) {
+      final ok = await initFirebase();
+      if (!ok) return [];
+    }
+    try {
+      final snap = await FirebaseFirestore.instance
+          .collection(_trackersCollection)
+          .get();
+      final list = snap.docs
+          .map((d) => TrackerGuide.fromMap(d.data(), fallbackId: d.id))
+          .toList()
+        ..sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
+      await _cache.saveCachedTrackers(list);
+      return list;
+    } catch (_) {
+      return _cache.loadCachedTrackers();
+    }
+  }
+
+  Future<String?> upsertTrackerGuide(TrackerGuide guide) async {
+    if (!_firebaseReady) {
+      final ok = await initFirebase();
+      if (!ok) return 'Firebase не настроен';
+    }
+    try {
+      final payload = guide.toFirestoreMap()
+        ..['updatedAt'] = FieldValue.serverTimestamp();
+      if (guide.createdAtMillis > 0) {
+        payload['createdAtMillis'] = guide.createdAtMillis;
+      }
+      await FirebaseFirestore.instance
+          .collection(_trackersCollection)
+          .doc(guide.id)
+          .set(payload, SetOptions(merge: true));
+      return null;
+    } catch (e) {
+      return 'Ошибка сохранения: $e';
+    }
+  }
+
+  Future<String?> deleteTrackerGuide(String id) async {
+    if (!_firebaseReady) {
+      final ok = await initFirebase();
+      if (!ok) return 'Firebase не настроен';
+    }
+    try {
+      await FirebaseFirestore.instance
+          .collection(_trackersCollection)
+          .doc(id)
+          .delete();
+      return null;
+    } catch (e) {
+      return 'Ошибка удаления: $e';
     }
   }
 }

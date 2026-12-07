@@ -3,9 +3,11 @@ import 'dart:io';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/car_model.dart';
+import '../models/tracker_guide.dart';
 
 class LocalCacheService {
   static const _cacheFileName = 'car_models_cache.json';
+  static const _trackersCacheFileName = 'tracker_guides_cache.json';
   static const _keyLastSyncMillis = 'last_sync_millis';
   static const _keyGithubRepo = 'github_repo';
   static const _keyCloudinaryCloud = 'cloudinary_cloud_name';
@@ -125,5 +127,35 @@ class LocalCacheService {
   Future<void> setThemeModeName(String modeName) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_keyThemeMode, modeName);
+  }
+
+  Future<File> _getTrackersCacheFile() async {
+    final dir = await getApplicationDocumentsDirectory();
+    return File('${dir.path}/$_trackersCacheFileName');
+  }
+
+  Future<List<TrackerGuide>> loadCachedTrackers() async {
+    try {
+      final file = await _getTrackersCacheFile();
+      if (!await file.exists()) return [];
+      final content = await file.readAsString();
+      if (content.trim().isEmpty) return [];
+      final decoded = jsonDecode(content);
+      if (decoded is! List) return [];
+      return decoded
+          .whereType<Map>()
+          .map((e) => TrackerGuide.fromMap(Map<String, dynamic>.from(e)))
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+
+  Future<void> saveCachedTrackers(List<TrackerGuide> guides) async {
+    try {
+      final file = await _getTrackersCacheFile();
+      final encoded = jsonEncode(guides.map((g) => g.toCacheJson()).toList());
+      await file.writeAsString(encoded, flush: true);
+    } catch (_) {}
   }
 }

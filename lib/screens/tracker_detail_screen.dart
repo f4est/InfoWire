@@ -1,0 +1,278 @@
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import '../models/tracker_guide.dart';
+import '../state/app_state.dart';
+import 'tracker_form_screen.dart';
+
+class TrackerDetailScreen extends StatelessWidget {
+  final AppState appState;
+  final TrackerGuide guide;
+
+  const TrackerDetailScreen({
+    super.key,
+    required this.appState,
+    required this.guide,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: appState,
+      builder: (context, _) {
+        final current = appState.trackerGuides.firstWhere(
+          (g) => g.id == guide.id,
+          orElse: () => guide,
+        );
+
+        return Scaffold(
+          appBar: AppBar(
+            title: Text(current.title),
+            actions: [
+              IconButton(
+                tooltip: 'Редактировать',
+                icon: const Icon(Icons.edit_outlined),
+                onPressed: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => TrackerFormScreen(
+                        appState: appState,
+                        existingGuide: current,
+                      ),
+                    ),
+                  );
+                },
+              ),
+              IconButton(
+                tooltip: 'Удалить',
+                icon: const Icon(Icons.delete_outline),
+                onPressed: () => _confirmDelete(context, current),
+              ),
+            ],
+          ),
+          body: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Text(
+                            'Инструкция / записи',
+                            style: Theme.of(context).textTheme.titleSmall,
+                          ),
+                          const Spacer(),
+                          if (current.description.trim().isNotEmpty)
+                            TextButton.icon(
+                              onPressed: () async {
+                                await Clipboard.setData(
+                                  ClipboardData(text: current.description),
+                                );
+                                if (!context.mounted) return;
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text('Текст скопирован'),
+                                  ),
+                                );
+                              },
+                              icon: const Icon(Icons.copy_outlined, size: 16),
+                              label: const Text('Копировать'),
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 6),
+                      SelectableText(
+                        current.description.trim().isNotEmpty
+                            ? current.description
+                            : 'Записей пока нет',
+                        style: const TextStyle(fontSize: 15, height: 1.45),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              if (current.hasPhotos) ...[
+                const SizedBox(height: 16),
+                Text(
+                  'Фотографии (${current.photos.length})',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 8),
+                for (int i = 0; i < current.photos.length; i++) ...[
+                  GestureDetector(
+                    onTap: () => _openFullScreenPhoto(
+                      context,
+                      current.photos[i],
+                      '${current.title} (${i + 1}/${current.photos.length})',
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: CachedNetworkImage(
+                        imageUrl: current.photos[i],
+                        height: 220,
+                        width: double.infinity,
+                        fit: BoxFit.cover,
+                        placeholder: (_, _) => const SizedBox(
+                          height: 220,
+                          child: Center(child: CircularProgressIndicator()),
+                        ),
+                        errorWidget: (_, _, _) => const SizedBox(
+                          height: 120,
+                          child: Center(child: Text('Не удалось загрузить фото')),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                ],
+              ],
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _confirmDelete(BuildContext context, TrackerGuide current) async {
+    final pinCtrl = TextEditingController();
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Удалить инструкцию?'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('«${current.title}» будет удалена из базы.'),
+            const SizedBox(height: 12),
+            TextField(
+              controller: pinCtrl,
+              obscureText: true,
+              keyboardType: TextInputType.number,
+              autofocus: true,
+              decoration: const InputDecoration(
+                labelText: 'Код подтверждения',
+                border: OutlineInputBorder(),
+                isDense: true,
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () {
+              if (pinCtrl.text.trim() == '2525') {
+                Navigator.pop(ctx, true);
+              } else {
+                ScaffoldMessenger.of(ctx).showSnackBar(
+                  const SnackBar(content: Text('Неверный код')),
+                );
+              }
+            },
+            child: const Text('Удалить'),
+          ),
+        ],
+      ),
+    );
+    pinCtrl.dispose();
+
+    if (confirmed != true || !context.mounted) return;
+    final err = await appState.deleteTrackerGuide(current.id);
+    if (!context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(err ?? 'Инструкция удалена')),
+    );
+    Navigator.pop(context);
+  }
+
+  void _openFullScreenPhoto(BuildContext context, String url, String title) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (_) => _TrackerFullScreenPhoto(url: url, title: title),
+      ),
+    );
+  }
+}
+
+class _TrackerFullScreenPhoto extends StatefulWidget {
+  final String url;
+  final String title;
+
+  const _TrackerFullScreenPhoto({required this.url, required this.title});
+
+  @override
+  State<_TrackerFullScreenPhoto> createState() =>
+      _TrackerFullScreenPhotoState();
+}
+
+class _TrackerFullScreenPhotoState extends State<_TrackerFullScreenPhoto> {
+  final TransformationController _transformCtrl = TransformationController();
+
+  @override
+  void dispose() {
+    _transformCtrl.dispose();
+    super.dispose();
+  }
+
+  void _toggleZoom(TapDownDetails details) {
+    if (_transformCtrl.value != Matrix4.identity()) {
+      _transformCtrl.value = Matrix4.identity();
+      return;
+    }
+    final pos = details.localPosition;
+    const scale = 2.5;
+    _transformCtrl.value = Matrix4.identity()
+      ..translateByDouble(-pos.dx * (scale - 1), -pos.dy * (scale - 1), 0.0, 1.0)
+      ..scaleByDouble(scale, scale, 1.0, 1.0);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.black,
+      extendBodyBehindAppBar: true,
+      appBar: AppBar(
+        title: Text(
+          widget.title,
+          style: const TextStyle(color: Colors.white, fontSize: 16),
+        ),
+        backgroundColor: Colors.black45,
+        foregroundColor: Colors.white,
+        elevation: 0,
+      ),
+      body: SizedBox.expand(
+        child: GestureDetector(
+          onDoubleTapDown: _toggleZoom,
+          onDoubleTap: () {},
+          child: InteractiveViewer(
+            transformationController: _transformCtrl,
+            minScale: 0.8,
+            maxScale: 6.0,
+            boundaryMargin: const EdgeInsets.all(double.infinity),
+            clipBehavior: Clip.none,
+            child: SizedBox.expand(
+              child: CachedNetworkImage(
+                imageUrl: widget.url,
+                fit: BoxFit.contain,
+                placeholder: (_, _) => const Center(
+                  child: CircularProgressIndicator(color: Colors.white),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
