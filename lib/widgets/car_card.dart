@@ -89,18 +89,23 @@ class CarCard extends StatelessWidget {
                     height: 175,
                     width: double.infinity,
                     child: car.mainPhotoUrl.isNotEmpty
-                        ? CachedNetworkImage(
-                            imageUrl: car.mainPhotoUrl,
-                            fit: BoxFit.cover,
-                            placeholder: (_, _) => Container(
-                              color: colors.surfaceContainerHighest,
-                              child: const Center(
-                                child: CircularProgressIndicator(strokeWidth: 2),
+                        ? Hero(
+                            tag: 'car-photo-${car.docId}',
+                            child: CachedNetworkImage(
+                              imageUrl: car.mainPhotoUrl,
+                              fit: BoxFit.cover,
+                              placeholder: (_, _) => Container(
+                                color: colors.surfaceContainerHighest,
+                                child: const Center(
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                ),
                               ),
-                            ),
-                            errorWidget: (_, _, _) => _LargeLogoBanner(
-                              brand: car.brand,
-                              brandLogoUrl: brandLogoUrl,
+                              errorWidget: (_, _, _) => _LargeLogoBanner(
+                                brand: car.brand,
+                                brandLogoUrl: brandLogoUrl,
+                              ),
                             ),
                           )
                         : _LargeLogoBanner(
@@ -236,13 +241,25 @@ class CarCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (showPhotos) ...[
-                _CarThumbnail(
-                  photoUrl: car.mainPhotoUrl,
-                  photoCount: car.allPhotos.length,
-                  brand: car.brand,
-                  brandLogoUrl: brandLogoUrl,
-                  size: compact ? 52 : 68,
-                ),
+                if (car.mainPhotoUrl.isNotEmpty)
+                  Hero(
+                    tag: 'car-photo-${car.docId}',
+                    child: _CarThumbnail(
+                      photoUrl: car.mainPhotoUrl,
+                      photoCount: car.allPhotos.length,
+                      brand: car.brand,
+                      brandLogoUrl: brandLogoUrl,
+                      size: compact ? 52 : 68,
+                    ),
+                  )
+                else
+                  _CarThumbnail(
+                    photoUrl: car.mainPhotoUrl,
+                    photoCount: car.allPhotos.length,
+                    brand: car.brand,
+                    brandLogoUrl: brandLogoUrl,
+                    size: compact ? 52 : 68,
+                  ),
                 const SizedBox(width: 12),
               ],
               Expanded(

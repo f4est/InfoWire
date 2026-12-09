@@ -125,14 +125,14 @@ class _InfoWireAppState extends State<InfoWireApp> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     const lightScheme = ColorScheme.light(
-      primary: Color(0xFF1D4ED8),
+      primary: Color(0xFF0284C7),
       onPrimary: Colors.white,
-      primaryContainer: Color(0xFFDBEAFE),
-      onPrimaryContainer: Color(0xFF1E3A8A),
-      secondary: Color(0xFF0284C7),
-      secondaryContainer: Color(0xFFE0F2FE),
-      onSecondaryContainer: Color(0xFF0C4A6E),
-      surface: Color(0xFFF1F5F9),
+      primaryContainer: Color(0xFFE0F2FE),
+      onPrimaryContainer: Color(0xFF0C4A6E),
+      secondary: Color(0xFFD97706),
+      secondaryContainer: Color(0xFFFEF3C7),
+      onSecondaryContainer: Color(0xFF78350F),
+      surface: Color(0xFFF4F6F9),
       surfaceContainerLow: Colors.white,
       surfaceContainer: Color(0xFFF8FAFC),
       surfaceContainerHighest: Color(0xFFE2E8F0),
@@ -140,16 +140,16 @@ class _InfoWireAppState extends State<InfoWireApp> with WidgetsBindingObserver {
     );
 
     const darkScheme = ColorScheme.dark(
-      primary: Color(0xFF38BDF8),
-      onPrimary: Color(0xFF082F49),
-      primaryContainer: Color(0xFF0C4A6E),
-      onPrimaryContainer: Color(0xFFE0F2FE),
-      secondary: Color(0xFF60A5FA),
-      secondaryContainer: Color(0xFF1E293B),
-      onSecondaryContainer: Color(0xFFBFDBFE),
-      surface: Color(0xFF090E1A),
-      surfaceContainerLow: Color(0xFF121A2B),
-      surfaceContainer: Color(0xFF162033),
+      primary: Color(0xFF22D3EE),
+      onPrimary: Color(0xFF083344),
+      primaryContainer: Color(0xFF164E63),
+      onPrimaryContainer: Color(0xFFCFFAFE),
+      secondary: Color(0xFFF59E0B),
+      secondaryContainer: Color(0xFF2A2115),
+      onSecondaryContainer: Color(0xFFFDE68A),
+      surface: Color(0xFF0B101B),
+      surfaceContainerLow: Color(0xFF131B2B),
+      surfaceContainer: Color(0xFF172133),
       surfaceContainerHighest: Color(0xFF1E293B),
       outlineVariant: Color(0xFF334155),
     );
@@ -191,19 +191,23 @@ class _InfoWireAppState extends State<InfoWireApp> with WidgetsBindingObserver {
         navigationBarTheme: NavigationBarThemeData(
           backgroundColor: scheme.surfaceContainerLow,
           indicatorColor: scheme.primaryContainer,
+          indicatorShape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
           elevation: 0,
-          height: 68,
+          height: 62,
+          labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
           iconTheme: WidgetStateProperty.resolveWith((states) {
             final selected = states.contains(WidgetState.selected);
             return IconThemeData(
               color: selected ? scheme.primary : scheme.onSurfaceVariant,
-              size: 23,
+              size: 22,
             );
           }),
           labelTextStyle: WidgetStateProperty.resolveWith((states) {
             final selected = states.contains(WidgetState.selected);
             return GoogleFonts.manrope(
-              fontSize: 12,
+              fontSize: 11.5,
               fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
               color: selected ? scheme.primary : scheme.onSurfaceVariant,
             );

@@ -63,296 +63,364 @@ class _ModelDetailScreenState extends State<ModelDetailScreen> {
         final canCopy = (user?.isAdminOrAbove ?? false) || perms.canCopyData;
 
         return Scaffold(
-          appBar: AppBar(
-            title: Text(current.displayTitle),
-            actions: [
-              if (canEdit)
-                IconButton(
-                  tooltip: 'Редактировать',
-                  icon: const Icon(Icons.edit_outlined),
-                  onPressed: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => ModelFormScreen(
-                          appState: widget.appState,
-                          existingCar: current,
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              if (canDelete)
-                IconButton(
-                  tooltip: 'Удалить',
-                  icon: const Icon(Icons.delete_outline),
-                  onPressed: () => _confirmDelete(context, current),
-                ),
-            ],
-          ),
           body: ExcludeSemantics(
             excluding: !canCopy,
             child: SecurityWatermark(
               login: user?.login ?? '',
               enabled: widget.appState.effectiveWatermarkEnabled,
-              child: ListView(
-              padding: const EdgeInsets.all(16),
-            children: [
-              if (current.side.isNotEmpty) ...[
-                Card(
-                  color: colors.primaryContainer,
-                  child: ListTile(
-                    leading: Icon(
-                      Icons.place_outlined,
-                      color: colors.onPrimaryContainer,
-                    ),
+              child: CustomScrollView(
+                slivers: [
+                  SliverAppBar(
+                    pinned: true,
+                    expandedHeight: current.hasMainPhoto ? 250 : null,
+                    backgroundColor: current.hasMainPhoto
+                        ? colors.surfaceContainerLow
+                        : colors.surface,
+                    foregroundColor: current.hasMainPhoto
+                        ? Colors.white
+                        : colors.onSurface,
                     title: Text(
-                      'Сторона / расположение',
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: colors.onPrimaryContainer.withValues(alpha: 0.8),
-                      ),
+                      current.displayTitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                    subtitle: Text(
-                      current.side.raw,
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.w600,
-                        color: colors.onPrimaryContainer,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 14),
-              ],
-
-              // Swipeable wires block (Main <-> CAN) without paging the whole screen
-              _WireCategorySwitcher(
-                selectedIndex: _wireTabIndex,
-                hasCanData: current.hasCanData,
-                onChanged: _switchWireTab,
-              ),
-              const SizedBox(height: 10),
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onHorizontalDragEnd: (details) {
-                  final vx = details.primaryVelocity ?? 0;
-                  if (vx < -180 && _wireTabIndex == 0) {
-                    _switchWireTab(1);
-                  } else if (vx > 180 && _wireTabIndex == 1) {
-                    _switchWireTab(0);
-                  }
-                },
-                child: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 240),
-                  switchInCurve: Curves.easeOutCubic,
-                  switchOutCurve: Curves.easeInCubic,
-                  transitionBuilder: (child, animation) {
-                    final isEnteringCan =
-                        child.key == const ValueKey<int>(1);
-                    final beginOffset = (_wireTabIndex == 1)
-                        ? (isEnteringCan
-                            ? const Offset(0.14, 0)
-                            : const Offset(-0.14, 0))
-                        : (!isEnteringCan
-                            ? const Offset(-0.14, 0)
-                            : const Offset(0.14, 0));
-                    return FadeTransition(
-                      opacity: animation,
-                      child: SlideTransition(
-                        position: Tween<Offset>(
-                          begin: beginOffset,
-                          end: Offset.zero,
-                        ).animate(animation),
-                        child: child,
-                      ),
-                    );
-                  },
-                  child: _wireTabIndex == 0
-                      ? Column(
-                          key: const ValueKey<int>(0),
-                          children: _buildWireCards(context, [
-                            (
-                              title: 'Провод стартера',
-                              icon: Icons.bolt_outlined,
-                              field: current.starter,
-                            ),
-                            (
-                              title: 'Провод бензонасоса',
-                              icon: Icons.local_gas_station_outlined,
-                              field: current.fuelPump,
-                            ),
-                            (
-                              title: 'Провод зажигания',
-                              icon: Icons.key_outlined,
-                              field: current.ignition,
-                            ),
-                            (
-                              title: 'Провод плюс (+)',
-                              icon: Icons.add_circle_outline,
-                              field: current.plus,
-                            ),
-                            (
-                              title: 'Провод минус (-)',
-                              icon: Icons.remove_circle_outline,
-                              field: current.minus,
-                            ),
-                          ]),
-                        )
-                      : Column(
-                          key: const ValueKey<int>(1),
-                          children: _buildWireCards(context, [
-                            (
-                              title: 'CAN-H',
-                              icon: Icons.hub_outlined,
-                              field: current.canH,
-                            ),
-                            (
-                              title: 'CAN-L',
-                              icon: Icons.account_tree_outlined,
-                              field: current.canL,
-                            ),
-                            (
-                              title: 'CAN Плюс (+)',
-                              icon: Icons.add_circle_outline,
-                              field: current.canPlus,
-                            ),
-                            (
-                              title: 'CAN Минус (-)',
-                              icon: Icons.remove_circle_outline,
-                              field: current.canMinus,
-                            ),
-                          ]),
-                        ),
-                ),
-              ),
-
-              if (current.hasMainPhoto) ...[
-                const SizedBox(height: 12),
-                Text(
-                  current.allPhotos.length > 1
-                      ? 'Фото авто (${current.allPhotos.length})'
-                      : 'Общее фото авто',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                const SizedBox(height: 8),
-                SizedBox(
-                  height: 215,
-                  child: PageView.builder(
-                    itemCount: current.allPhotos.length,
-                    onPageChanged: (p) => setState(() => _photoPageIndex = p),
-                    itemBuilder: (_, idx) {
-                      final url = current.allPhotos[idx];
-                      final isMain = idx == 0;
-                      return GestureDetector(
-                        onTap: () => _openFullScreenGallery(
-                          context,
-                          current.allPhotos,
-                          initialIndex: idx,
-                          title: current.displayTitle,
-                        ),
-                        child: Stack(
-                          children: [
-                            ClipRRect(
-                              borderRadius: BorderRadius.circular(14),
-                              child: CachedNetworkImage(
-                                imageUrl: url,
-                                height: 215,
-                                width: double.infinity,
-                                fit: BoxFit.cover,
-                                placeholder: (_, _) => Container(
-                                  color: colors.surfaceContainerHighest,
-                                  child: const Center(
-                                    child: CircularProgressIndicator(),
-                                  ),
-                                ),
-                                errorWidget: (_, _, _) => Container(
-                                  color: colors.surfaceContainerHighest,
-                                  child: const Center(
-                                    child: Text('Не удалось загрузить фото'),
-                                  ),
+                    actions: [
+                      if (canEdit)
+                        IconButton(
+                          tooltip: 'Редактировать',
+                          icon: const Icon(Icons.edit_outlined),
+                          onPressed: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (_) => ModelFormScreen(
+                                  appState: widget.appState,
+                                  existingCar: current,
                                 ),
                               ),
-                            ),
-                            if (isMain && current.allPhotos.length > 1)
-                              Positioned(
-                                left: 8,
-                                top: 8,
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 3,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: Colors.black.withValues(alpha: 0.65),
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  child: const Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        Icons.star,
-                                        size: 13,
-                                        color: Colors.amber,
+                            );
+                          },
+                        ),
+                      if (canDelete)
+                        IconButton(
+                          tooltip: 'Удалить',
+                          icon: const Icon(Icons.delete_outline),
+                          onPressed: () => _confirmDelete(context, current),
+                        ),
+                    ],
+                    flexibleSpace: current.hasMainPhoto
+                        ? FlexibleSpaceBar(
+                            background: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                PageView.builder(
+                                  itemCount: current.allPhotos.length,
+                                  onPageChanged: (p) =>
+                                      setState(() => _photoPageIndex = p),
+                                  itemBuilder: (_, idx) {
+                                    final url = current.allPhotos[idx];
+                                    final img = CachedNetworkImage(
+                                      imageUrl: url,
+                                      fit: BoxFit.cover,
+                                      placeholder: (_, _) => Container(
+                                        color: colors.surfaceContainerHighest,
+                                        child: const Center(
+                                          child: CircularProgressIndicator(),
+                                        ),
                                       ),
-                                      SizedBox(width: 4),
-                                      Text(
-                                        'Главное',
-                                        style: TextStyle(
+                                      errorWidget: (_, _, _) => Container(
+                                        color: colors.surfaceContainerHighest,
+                                        child: const Center(
+                                          child: Text(
+                                            'Не удалось загрузить фото',
+                                          ),
+                                        ),
+                                      ),
+                                    );
+                                    return GestureDetector(
+                                      onTap: () => _openFullScreenGallery(
+                                        context,
+                                        current.allPhotos,
+                                        initialIndex: idx,
+                                        title: current.displayTitle,
+                                      ),
+                                      child: idx == 0
+                                          ? Hero(
+                                              tag:
+                                                  'car-photo-${current.docId}',
+                                              child: img,
+                                            )
+                                          : img,
+                                    );
+                                  },
+                                ),
+                                IgnorePointer(
+                                  child: DecoratedBox(
+                                    decoration: BoxDecoration(
+                                      gradient: LinearGradient(
+                                        begin: Alignment.topCenter,
+                                        end: Alignment.bottomCenter,
+                                        colors: [
+                                          Colors.black.withValues(alpha: 0.55),
+                                          Colors.transparent,
+                                          Colors.black.withValues(alpha: 0.55),
+                                        ],
+                                        stops: const [0.0, 0.45, 1.0],
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                if (current.allPhotos.length > 1)
+                                  Positioned(
+                                    right: 12,
+                                    bottom: 12,
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 10,
+                                        vertical: 4,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color:
+                                            Colors.black.withValues(alpha: 0.65),
+                                        borderRadius: BorderRadius.circular(20),
+                                      ),
+                                      child: Text(
+                                        '${_photoPageIndex + 1} / ${current.allPhotos.length}',
+                                        style: const TextStyle(
                                           color: Colors.white,
-                                          fontSize: 11,
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                if (_photoPageIndex == 0 &&
+                                    current.allPhotos.length > 1)
+                                  Positioned(
+                                    left: 12,
+                                    bottom: 12,
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 4,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color:
+                                            Colors.black.withValues(alpha: 0.65),
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                      child: const Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          Icon(
+                                            Icons.star,
+                                            size: 13,
+                                            color: Colors.amber,
+                                          ),
+                                          SizedBox(width: 4),
+                                          Text(
+                                            'Главное',
+                                            style: TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          )
+                        : null,
+                  ),
+                  SliverPadding(
+                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 28),
+                    sliver: SliverList.list(
+                      children: [
+                        if (current.side.isNotEmpty) ...[
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 12,
+                            ),
+                            decoration: BoxDecoration(
+                              color: colors.primaryContainer
+                                  .withValues(alpha: 0.72),
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                color: colors.primary.withValues(alpha: 0.25),
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.all(8),
+                                  decoration: BoxDecoration(
+                                    color: colors.primary
+                                        .withValues(alpha: 0.14),
+                                    borderRadius: BorderRadius.circular(10),
+                                  ),
+                                  child: Icon(
+                                    Icons.place_rounded,
+                                    size: 20,
+                                    color: colors.primary,
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'Сторона / расположение',
+                                        style: TextStyle(
+                                          fontSize: 12,
                                           fontWeight: FontWeight.w600,
+                                          color: colors.onPrimaryContainer
+                                              .withValues(alpha: 0.75),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        current.side.raw,
+                                        style: TextStyle(
+                                          fontSize: 15.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: colors.onPrimaryContainer,
                                         ),
                                       ),
                                     ],
                                   ),
                                 ),
-                              ),
-                          ],
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                        ],
+
+                        // Swipeable wires block (Main <-> CAN)
+                        _WireCategorySwitcher(
+                          selectedIndex: _wireTabIndex,
+                          hasCanData: current.hasCanData,
+                          onChanged: _switchWireTab,
                         ),
-                      );
-                    },
-                  ),
-                ),
-                if (current.allPhotos.length > 1) ...[
-                  const SizedBox(height: 8),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: List.generate(current.allPhotos.length, (i) {
-                      final active = i == _photoPageIndex;
-                      return AnimatedContainer(
-                        duration: const Duration(milliseconds: 180),
-                        margin: const EdgeInsets.symmetric(horizontal: 3),
-                        width: active ? 18 : 7,
-                        height: 7,
-                        decoration: BoxDecoration(
-                          color: active
-                              ? colors.primary
-                              : colors.outlineVariant,
-                          borderRadius: BorderRadius.circular(4),
+                        const SizedBox(height: 10),
+                        GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onHorizontalDragEnd: (details) {
+                            final vx = details.primaryVelocity ?? 0;
+                            if (vx < -180 && _wireTabIndex == 0) {
+                              _switchWireTab(1);
+                            } else if (vx > 180 && _wireTabIndex == 1) {
+                              _switchWireTab(0);
+                            }
+                          },
+                          child: AnimatedSwitcher(
+                            duration: const Duration(milliseconds: 240),
+                            switchInCurve: Curves.easeOutCubic,
+                            switchOutCurve: Curves.easeInCubic,
+                            transitionBuilder: (child, animation) {
+                              final isEnteringCan =
+                                  child.key == const ValueKey<int>(1);
+                              final beginOffset = (_wireTabIndex == 1)
+                                  ? (isEnteringCan
+                                      ? const Offset(0.14, 0)
+                                      : const Offset(-0.14, 0))
+                                  : (!isEnteringCan
+                                      ? const Offset(-0.14, 0)
+                                      : const Offset(0.14, 0));
+                              return FadeTransition(
+                                opacity: animation,
+                                child: SlideTransition(
+                                  position: Tween<Offset>(
+                                    begin: beginOffset,
+                                    end: Offset.zero,
+                                  ).animate(animation),
+                                  child: child,
+                                ),
+                              );
+                            },
+                            child: _wireTabIndex == 0
+                                ? Column(
+                                    key: const ValueKey<int>(0),
+                                    children: _buildWireCards(context, [
+                                      (
+                                        title: 'Провод стартера',
+                                        icon: Icons.bolt_outlined,
+                                        field: current.starter,
+                                      ),
+                                      (
+                                        title: 'Провод бензонасоса',
+                                        icon: Icons.local_gas_station_outlined,
+                                        field: current.fuelPump,
+                                      ),
+                                      (
+                                        title: 'Провод зажигания',
+                                        icon: Icons.key_outlined,
+                                        field: current.ignition,
+                                      ),
+                                      (
+                                        title: 'Провод плюс (+)',
+                                        icon: Icons.add_circle_outline,
+                                        field: current.plus,
+                                      ),
+                                      (
+                                        title: 'Провод минус (-)',
+                                        icon: Icons.remove_circle_outline,
+                                        field: current.minus,
+                                      ),
+                                    ]),
+                                  )
+                                : Column(
+                                    key: const ValueKey<int>(1),
+                                    children: _buildWireCards(context, [
+                                      (
+                                        title: 'CAN-H',
+                                        icon: Icons.hub_outlined,
+                                        field: current.canH,
+                                      ),
+                                      (
+                                        title: 'CAN-L',
+                                        icon: Icons.account_tree_outlined,
+                                        field: current.canL,
+                                      ),
+                                      (
+                                        title: 'CAN Плюс (+)',
+                                        icon: Icons.add_circle_outline,
+                                        field: current.canPlus,
+                                      ),
+                                      (
+                                        title: 'CAN Минус (-)',
+                                        icon: Icons.remove_circle_outline,
+                                        field: current.canMinus,
+                                      ),
+                                    ]),
+                                  ),
+                          ),
                         ),
-                      );
-                    }),
+                        if (current.notes.trim().isNotEmpty) ...[
+                          const SizedBox(height: 16),
+                          Text(
+                            'Заметки',
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                          const SizedBox(height: 6),
+                          Card(
+                            child: Padding(
+                              padding: const EdgeInsets.all(12),
+                              child: Text(current.notes),
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
                   ),
                 ],
-              ],
-              if (current.notes.trim().isNotEmpty) ...[
-                const SizedBox(height: 16),
-                Text(
-                  'Заметки',
-                  style: Theme.of(context).textTheme.titleMedium,
-                ),
-                const SizedBox(height: 6),
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Text(current.notes),
-                  ),
-                ),
-              ],
-            ],
-          ),
-          ),
+              ),
+            ),
           ),
         );
       },
@@ -753,101 +821,121 @@ class _WireCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                Icon(icon, size: 18, color: colors.primary),
-                const SizedBox(width: 8),
-                Text(title, style: Theme.of(context).textTheme.labelLarge),
-                const Spacer(),
+                Container(
+                  padding: const EdgeInsets.all(6),
+                  decoration: BoxDecoration(
+                    color: colors.primaryContainer.withValues(alpha: 0.5),
+                    borderRadius: BorderRadius.circular(9),
+                  ),
+                  child: Icon(icon, size: 17, color: colors.primary),
+                ),
+                const SizedBox(width: 9),
+                Expanded(
+                  child: Text(
+                    title,
+                    style: Theme.of(context).textTheme.labelLarge,
+                  ),
+                ),
                 if (colorSpec != null)
                   WireColorCapsule(spec: colorSpec, width: 28, height: 11),
               ],
             ),
-            const SizedBox(height: 6),
-            Text(
-              field.isNotEmpty ? field.raw : 'Не указано',
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: field.isNotEmpty ? FontWeight.w500 : FontWeight.normal,
-                color: field.isNotEmpty ? null : colors.onSurfaceVariant,
-              ),
-            ),
-            if (field.variants.length > 1) ...[
-              const SizedBox(height: 6),
-              Wrap(
-                spacing: 6,
-                runSpacing: 4,
-                children: field.variants
-                    .map(
-                      (v) => Chip(
-                        label: Text(v, style: const TextStyle(fontSize: 12)),
-                        visualDensity: VisualDensity.compact,
-                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      ),
-                    )
-                    .toList(),
-              ),
-            ],
-            if (field.hasPhoto) ...[
-              const SizedBox(height: 10),
-              GestureDetector(
-                onTap: () => onPhotoTap(field.photoUrl, title),
-                child: Stack(
-                  children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(10),
-                      child: CachedNetworkImage(
-                        imageUrl: field.photoUrl,
-                        height: 150,
-                        width: double.infinity,
-                        fit: BoxFit.cover,
-                        placeholder: (_, _) => Container(
-                          height: 150,
-                          color: colors.surfaceContainerHighest,
-                          child: const Center(
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          ),
-                        ),
-                        errorWidget: (_, _, _) => Container(
-                          height: 90,
-                          color: colors.surfaceContainerHighest,
-                          child: const Center(
-                            child: Text('Не удалось загрузить фото провода'),
-                          ),
+            const SizedBox(height: 8),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        field.isNotEmpty ? field.raw : 'Не указано',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: field.isNotEmpty
+                              ? FontWeight.w600
+                              : FontWeight.normal,
+                          color: field.isNotEmpty
+                              ? null
+                              : colors.onSurfaceVariant,
                         ),
                       ),
-                    ),
-                    Positioned(
-                      right: 8,
-                      bottom: 8,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 4,
+                      if (field.variants.length > 1) ...[
+                        const SizedBox(height: 6),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          children: field.variants
+                              .map(
+                                (v) => Chip(
+                                  label: Text(
+                                    v,
+                                    style: const TextStyle(fontSize: 12),
+                                  ),
+                                  visualDensity: VisualDensity.compact,
+                                  materialTapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                ),
+                              )
+                              .toList(),
                         ),
-                        decoration: BoxDecoration(
-                          color: Colors.black54,
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: const Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(Icons.zoom_in, size: 15, color: Colors.white),
-                            SizedBox(width: 4),
-                            Text(
-                              'Увеличить',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w500,
+                      ],
+                    ],
+                  ),
+                ),
+                if (field.hasPhoto) ...[
+                  const SizedBox(width: 10),
+                  GestureDetector(
+                    onTap: () => onPhotoTap(field.photoUrl, title),
+                    child: Stack(
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(10),
+                          child: CachedNetworkImage(
+                            imageUrl: field.photoUrl,
+                            height: 68,
+                            width: 68,
+                            fit: BoxFit.cover,
+                            placeholder: (_, _) => Container(
+                              height: 68,
+                              width: 68,
+                              color: colors.surfaceContainerHighest,
+                              child: const Center(
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                ),
                               ),
                             ),
-                          ],
+                            errorWidget: (_, _, _) => Container(
+                              height: 68,
+                              width: 68,
+                              color: colors.surfaceContainerHighest,
+                              child: const Icon(Icons.broken_image_outlined),
+                            ),
+                          ),
                         ),
-                      ),
+                        Positioned(
+                          right: 4,
+                          bottom: 4,
+                          child: Container(
+                            padding: const EdgeInsets.all(3),
+                            decoration: BoxDecoration(
+                              color: Colors.black54,
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: const Icon(
+                              Icons.zoom_in,
+                              size: 13,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
-              ),
-            ],
+                  ),
+                ],
+              ],
+            ),
           ],
         ),
       ),

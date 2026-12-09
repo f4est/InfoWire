@@ -223,8 +223,58 @@ class _CatalogScreenState extends State<CatalogScreen> {
                   ],
                 ),
               ),
+              SizedBox(
+                height: 36,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  children: [
+                    FilterChip(
+                      avatar: Icon(
+                        Icons.photo_camera_outlined,
+                        size: 16,
+                        color: state.onlyWithPhoto
+                            ? Theme.of(context).colorScheme.onPrimaryContainer
+                            : null,
+                      ),
+                      label: const Text(
+                        'С фото',
+                        style: TextStyle(fontSize: 12.5),
+                      ),
+                      selected: state.onlyWithPhoto,
+                      visualDensity: VisualDensity.compact,
+                      onSelected: (_) => state.toggleOnlyWithPhoto(),
+                    ),
+                    const SizedBox(width: 6),
+                    ActionChip(
+                      avatar: const Icon(Icons.filter_list_rounded, size: 16),
+                      label: Text(
+                        filterCount > 0 ? 'Фильтры ($filterCount)' : 'Марка / Год',
+                        style: const TextStyle(fontSize: 12.5),
+                      ),
+                      visualDensity: VisualDensity.compact,
+                      onPressed: _openFilterSheet,
+                    ),
+                    if (filterCount > 0 || state.searchQuery.isNotEmpty) ...[
+                      const SizedBox(width: 6),
+                      ActionChip(
+                        avatar: const Icon(Icons.close_rounded, size: 16),
+                        label: Text(
+                          state.tr('reset_filters'),
+                          style: const TextStyle(fontSize: 12.5),
+                        ),
+                        visualDensity: VisualDensity.compact,
+                        onPressed: () {
+                          _searchCtrl.clear();
+                          state.clearFilters();
+                        },
+                      ),
+                    ],
+                  ],
+                ),
+              ),
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 2),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
@@ -232,20 +282,6 @@ class _CatalogScreenState extends State<CatalogScreen> {
                       '${state.tr('found')}: ${models.length}',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
-                    if (filterCount > 0 || state.searchQuery.isNotEmpty)
-                      GestureDetector(
-                        onTap: () {
-                          _searchCtrl.clear();
-                          state.clearFilters();
-                        },
-                        child: Text(
-                          state.tr('reset_filters'),
-                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                                color: Theme.of(context).colorScheme.primary,
-                                fontWeight: FontWeight.w600,
-                              ),
-                        ),
-                      ),
                   ],
                 ),
               ),

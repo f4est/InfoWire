@@ -304,10 +304,59 @@ class BrandModelPickerScreenState extends State<BrandModelPickerScreen> {
     }
     final colors = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    return GridView.builder(
-      padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
+    final topBrands = ([...brands]
+          ..sort((a, b) => (counts[b] ?? 0).compareTo(counts[a] ?? 0)))
+        .take(6)
+        .toList();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (brands.length > 4) ...[
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 2, 14, 6),
+            child: Text(
+              'Частые марки',
+              style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                    color: colors.onSurfaceVariant,
+                    fontWeight: FontWeight.w700,
+                  ),
+            ),
+          ),
+          SizedBox(
+            height: 44,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              itemCount: topBrands.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 8),
+              itemBuilder: (_, idx) {
+                final b = topBrands[idx];
+                return ActionChip(
+                  avatar: BrandLogoAvatar(
+                    brand: b,
+                    logoUrl: state.resolveBrandLogo(b),
+                    size: 22,
+                  ),
+                  label: Text(
+                    '$b (${counts[b] ?? 0})',
+                    style: const TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  onPressed: () => setState(() => _selectedBrand = b),
+                );
+              },
+            ),
+          ),
+          const SizedBox(height: 6),
+        ],
+        Expanded(
+          child: GridView.builder(
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 2,
         mainAxisSpacing: 8,
         crossAxisSpacing: 8,
         childAspectRatio: 2.5,
@@ -370,6 +419,9 @@ class BrandModelPickerScreenState extends State<BrandModelPickerScreen> {
           ),
         );
       },
+        ),
+        ),
+      ],
     );
   }
 
