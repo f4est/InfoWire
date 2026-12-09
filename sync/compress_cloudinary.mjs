@@ -271,6 +271,101 @@ async function main() {
   );
 
   await processMediaCleanupQueue(db);
+  await deleteOrphanedCloudinaryAssets({ db, cloudName, apiKey, apiSecret });
+}
+
+async function collectReferencedPublicIds(db, cloudName) {
+  const refs = new Set();
+  const addUrl = (u) => {
+    if (typeof u !== 'string') return;
+    const pid = extractCloudinaryPublicId(u.trim(), cloudName);
+    if (pid) refs.add(pid);
+  };
+  const scanCarData = (data) => {
+    if (!data || typeof data !== 'object') return;
+    addUrl(data.photoUrl);
+    if (Array.isArray(data.photos)) data.photos.forEach(addUrl);
+    for (const grp of [data.wires, data.canWires]) {
+      if (!grp || typeof grp !== 'object') continue;
+      for (const val of Object.values(grp)) {
+        if (val && typeof val === 'object') addUrl(val.photoUrl);
+      }
+    }
+  };
+
+  const [cars, trackers, logos, pending] = await Promise.all([
+    db.collection('car_models').get(),
+    db.collection('tracker_guides').get(),
+    db.collection('brand_logos').get(),
+    db.collection('pending_changes').get(),
+  ]);
+
+  cars.docs.forEach((d) => scanCarData(d.data()));
+  pending.docs.forEach((d) => scanCarData(d.data()?.carData));
+  trackers.docs.forEach((d) => {
+    const urls = d.data()?.photoUrls;
+    if (Array.isArray(urls)) urls.forEach(addUrl);
+  });
+  logos.docs.forEach((d) => addUrl(d.data()?.photoUrl));
+  return refs;
+}
+
+async function deleteOrphanedCloudinaryAssets({
+  db,
+  cloudName,
+  apiKey,
+  apiSecret,
+}) {
+  if (!apiKey || !apiSecret) return;
+  const referenced = await collectReferencedPublicIds(db, cloudName);
+  const authHeader =
+    'Basic ' + Buffer.from(`${apiKey}:${apiSecret}`).toString('base64');
+
+  let nextCursor = '';
+  let orphanCount = 0;
+  let freedBytes = 0;
+  const oneHourAgo = Date.now() - 60 * 60 * 1000;
+
+  do {
+    const qs = new URLSearchParams({ max_results: '500' });
+    if (nextCursor) qs.set('next_cursor', nextCursor);
+
+    const res = await fetch(
+      `https://api.cloudinary.com/v1_1/${cloudName}/resources/image?${qs}`,
+      { headers: { Authorization: authHeader } }
+    );
+    if (!res.ok) {
+      console.warn(`Failed to list Cloudinary resources: ${res.status}`);
+      break;
+    }
+    const json = await res.json();
+    const resources = Array.isArray(json.resources) ? json.resources : [];
+    for (const item of resources) {
+      const pid = item.public_id;
+      if (!pid || referenced.has(pid)) continue;
+      const createdMs = Date.parse(item.created_at || '');
+      if (!Number.isNaN(createdMs) && createdMs > oneHourAgo) continue;
+
+      const deleted = await destroyCloudinaryAsset({
+        cloudName,
+        apiKey,
+        apiSecret,
+        publicId: pid,
+      });
+      if (deleted) {
+        orphanCount++;
+        freedBytes += Number(item.bytes || 0);
+      }
+    }
+    nextCursor = json.next_cursor || '';
+  } while (nextCursor);
+
+  if (orphanCount > 0) {
+    const mb = (freedBytes / (1024 * 1024)).toFixed(2);
+    console.log(
+      `Orphan cleanup: deleted ${orphanCount} unreferenced images from Cloudinary (~${mb} MB freed).`
+    );
+  }
 }
 
 main().catch((err) => {
