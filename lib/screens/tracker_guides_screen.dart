@@ -194,19 +194,22 @@ class _TrackerGuidesScreenState extends State<TrackerGuidesScreen> {
               ),
             ],
           ),
-          floatingActionButton: FloatingActionButton.extended(
-            heroTag: 'add_tracker_fab',
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => TrackerFormScreen(appState: state),
-                ),
-              );
-            },
-            icon: const Icon(Icons.add),
-            label: const Text('Добавить'),
-          ),
+          floatingActionButton: ((state.currentUser?.isAdminOrAbove ?? false) ||
+                  state.permissions.canEditTrackers)
+              ? FloatingActionButton.extended(
+                  heroTag: 'add_tracker_fab',
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => TrackerFormScreen(appState: state),
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.add),
+                  label: const Text('Добавить'),
+                )
+              : null,
         );
       },
     );

@@ -25,30 +25,35 @@ class TrackerDetailScreen extends StatelessWidget {
           orElse: () => guide,
         );
 
+        final canEdit = (appState.currentUser?.isAdminOrAbove ?? false) ||
+            appState.permissions.canEditTrackers;
+
         return Scaffold(
           appBar: AppBar(
             title: Text(current.title),
             actions: [
-              IconButton(
-                tooltip: 'Редактировать',
-                icon: const Icon(Icons.edit_outlined),
-                onPressed: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => TrackerFormScreen(
-                        appState: appState,
-                        existingGuide: current,
+              if (canEdit)
+                IconButton(
+                  tooltip: 'Редактировать',
+                  icon: const Icon(Icons.edit_outlined),
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => TrackerFormScreen(
+                          appState: appState,
+                          existingGuide: current,
+                        ),
                       ),
-                    ),
-                  );
-                },
-              ),
-              IconButton(
-                tooltip: 'Удалить',
-                icon: const Icon(Icons.delete_outline),
-                onPressed: () => _confirmDelete(context, current),
-              ),
+                    );
+                  },
+                ),
+              if (canEdit)
+                IconButton(
+                  tooltip: 'Удалить',
+                  icon: const Icon(Icons.delete_outline),
+                  onPressed: () => _confirmDelete(context, current),
+                ),
             ],
           ),
           body: ListView(
@@ -139,30 +144,11 @@ class TrackerDetailScreen extends StatelessWidget {
   }
 
   Future<void> _confirmDelete(BuildContext context, TrackerGuide current) async {
-    final pinCtrl = TextEditingController();
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Удалить инструкцию?'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('«${current.title}» будет удалена из базы.'),
-            const SizedBox(height: 12),
-            TextField(
-              controller: pinCtrl,
-              obscureText: true,
-              keyboardType: TextInputType.number,
-              autofocus: true,
-              decoration: const InputDecoration(
-                labelText: 'Код подтверждения',
-                border: OutlineInputBorder(),
-                isDense: true,
-              ),
-            ),
-          ],
-        ),
+        content: Text('«${current.title}» будет удалена из базы.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
@@ -170,21 +156,12 @@ class TrackerDetailScreen extends StatelessWidget {
           ),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: Colors.red),
-            onPressed: () {
-              if (pinCtrl.text.trim() == '2525') {
-                Navigator.pop(ctx, true);
-              } else {
-                ScaffoldMessenger.of(ctx).showSnackBar(
-                  const SnackBar(content: Text('Неверный код')),
-                );
-              }
-            },
+            onPressed: () => Navigator.pop(ctx, true),
             child: const Text('Удалить'),
           ),
         ],
       ),
     );
-    pinCtrl.dispose();
 
     if (confirmed != true || !context.mounted) return;
     final err = await appState.deleteTrackerGuide(current.id);

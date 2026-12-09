@@ -79,6 +79,7 @@ class CarModel {
   final WireField canMinus;
   final WireField side;
   final String photoUrl;
+  final List<String> photos;
   final String notes;
   final bool isManuallyEdited;
   final String source;
@@ -124,6 +125,7 @@ class CarModel {
     this.canMinus = WireField.empty,
     required this.side,
     required this.photoUrl,
+    this.photos = const [],
     required this.notes,
     required this.isManuallyEdited,
     required this.source,
@@ -131,7 +133,21 @@ class CarModel {
     required this.updatedAtMillis,
   });
 
-  bool get hasMainPhoto => photoUrl.trim().isNotEmpty;
+  List<String> get allPhotos {
+    final list = <String>[];
+    if (photoUrl.trim().isNotEmpty) list.add(photoUrl.trim());
+    for (final p in photos) {
+      final trimmed = p.trim();
+      if (trimmed.isNotEmpty && !list.contains(trimmed)) {
+        list.add(trimmed);
+      }
+    }
+    return list;
+  }
+
+  bool get hasMainPhoto => allPhotos.isNotEmpty;
+
+  String get mainPhotoUrl => allPhotos.isNotEmpty ? allPhotos.first : '';
 
   bool get hasAnyWirePhoto =>
       starter.hasPhoto ||
@@ -203,6 +219,18 @@ class CarModel {
     final createdMillis =
         parseMillis(map['createdAt'] ?? map['createdAtMillis']);
 
+    final rawPhotos = map['photos'];
+    final photosList = rawPhotos is List
+        ? rawPhotos
+            .map((e) => e.toString().trim())
+            .where((e) => e.isNotEmpty)
+            .toList()
+        : <String>[];
+    final mainPhoto = (map['photoUrl'] ?? '').toString().trim();
+    if (mainPhoto.isNotEmpty && !photosList.contains(mainPhoto)) {
+      photosList.insert(0, mainPhoto);
+    }
+
     return CarModel(
       docId: (map['docId'] ?? fallbackId ?? keyInfo.docId).toString(),
       normalizedKey: (map['normalizedKey'] ?? keyInfo.key).toString(),
@@ -225,7 +253,10 @@ class CarModel {
       canPlus: WireField.fromMap(canWires['canPlus']),
       canMinus: WireField.fromMap(canWires['canMinus']),
       side: WireField.fromMap(map['side']),
-      photoUrl: (map['photoUrl'] ?? '').toString(),
+      photoUrl: mainPhoto.isNotEmpty
+          ? mainPhoto
+          : (photosList.isNotEmpty ? photosList.first : ''),
+      photos: photosList,
       notes: (map['notes'] ?? '').toString(),
       isManuallyEdited: map['isManuallyEdited'] == true,
       source: (map['source'] ?? 'app').toString(),
@@ -258,7 +289,8 @@ class CarModel {
           'canMinus': canMinus.toMap(),
         },
         'side': side.toMap(),
-        'photoUrl': photoUrl,
+        'photoUrl': mainPhotoUrl,
+        'photos': allPhotos,
         'notes': notes,
         'isManuallyEdited': isManuallyEdited,
         'source': source,
@@ -290,7 +322,8 @@ class CarModel {
           'canMinus': canMinus.toMap(),
         },
         'side': side.toMap(),
-        'photoUrl': photoUrl,
+        'photoUrl': mainPhotoUrl,
+        'photos': allPhotos,
         'notes': notes,
         'isManuallyEdited': isManuallyEdited,
         'source': source,

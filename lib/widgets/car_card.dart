@@ -48,7 +48,8 @@ class CarCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               _CarThumbnail(
-                photoUrl: car.photoUrl,
+                photoUrl: car.mainPhotoUrl,
+                photoCount: car.allPhotos.length,
                 brand: car.brand,
                 brandLogoUrl: brandLogoUrl,
               ),
@@ -229,11 +230,13 @@ class CarCard extends StatelessWidget {
 
 class _CarThumbnail extends StatelessWidget {
   final String photoUrl;
+  final int photoCount;
   final String brand;
   final String brandLogoUrl;
 
   const _CarThumbnail({
     required this.photoUrl,
+    required this.photoCount,
     required this.brand,
     required this.brandLogoUrl,
   });
@@ -251,32 +254,56 @@ class _CarThumbnail extends StatelessWidget {
       );
     }
 
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(12),
-      child: CachedNetworkImage(
-        imageUrl: photoUrl,
-        width: 68,
-        height: 68,
-        fit: BoxFit.cover,
-        placeholder: (_, _) => Container(
-          width: 68,
-          height: 68,
-          color: colors.surfaceContainerHighest,
-          child: const Center(
-            child: SizedBox(
-              width: 18,
-              height: 18,
-              child: CircularProgressIndicator(strokeWidth: 2),
+    return Stack(
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: CachedNetworkImage(
+            imageUrl: photoUrl,
+            width: 68,
+            height: 68,
+            fit: BoxFit.cover,
+            placeholder: (_, _) => Container(
+              width: 68,
+              height: 68,
+              color: colors.surfaceContainerHighest,
+              child: const Center(
+                child: SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              ),
+            ),
+            errorWidget: (_, _, _) => BrandLogoAvatar(
+              brand: brand,
+              logoUrl: brandLogoUrl,
+              size: 68,
+              borderRadius: BorderRadius.circular(12),
             ),
           ),
         ),
-        errorWidget: (_, _, _) => BrandLogoAvatar(
-          brand: brand,
-          logoUrl: brandLogoUrl,
-          size: 68,
-          borderRadius: BorderRadius.circular(12),
-        ),
-      ),
+        if (photoCount > 1)
+          Positioned(
+            right: 4,
+            bottom: 4,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.7),
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: Text(
+                '$photoCount',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ),
+      ],
     );
   }
 }

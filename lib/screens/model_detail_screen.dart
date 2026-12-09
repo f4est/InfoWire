@@ -9,11 +9,13 @@ import 'model_form_screen.dart';
 class ModelDetailScreen extends StatefulWidget {
   final AppState appState;
   final CarModel car;
+  final bool readOnlyPreview;
 
   const ModelDetailScreen({
     super.key,
     required this.appState,
     required this.car,
+    this.readOnlyPreview = false,
   });
 
   @override
@@ -39,31 +41,41 @@ class _ModelDetailScreenState extends State<ModelDetailScreen> {
           orElse: () => widget.car,
         );
         final colors = Theme.of(context).colorScheme;
+        final user = widget.appState.currentUser;
+        final perms = widget.appState.permissions;
+        final canEdit = !widget.readOnlyPreview &&
+            ((user?.isAdminOrAbove ?? false) ||
+                perms.canDirectEdit ||
+                perms.canProposeEdit);
+        final canDelete = !widget.readOnlyPreview &&
+            ((user?.isAdminOrAbove ?? false) || perms.canDeleteCar);
 
         return Scaffold(
           appBar: AppBar(
             title: Text(current.displayTitle),
             actions: [
-              IconButton(
-                tooltip: 'Редактировать',
-                icon: const Icon(Icons.edit_outlined),
-                onPressed: () {
-                  Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => ModelFormScreen(
-                        appState: widget.appState,
-                        existingCar: current,
+              if (canEdit)
+                IconButton(
+                  tooltip: 'Редактировать',
+                  icon: const Icon(Icons.edit_outlined),
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => ModelFormScreen(
+                          appState: widget.appState,
+                          existingCar: current,
+                        ),
                       ),
-                    ),
-                  );
-                },
-              ),
-              IconButton(
-                tooltip: 'Удалить',
-                icon: const Icon(Icons.delete_outline),
-                onPressed: () => _confirmDelete(context, current),
-              ),
+                    );
+                  },
+                ),
+              if (canDelete)
+                IconButton(
+                  tooltip: 'Удалить',
+                  icon: const Icon(Icons.delete_outline),
+                  onPressed: () => _confirmDelete(context, current),
+                ),
             ],
           ),
           body: ListView(
@@ -219,32 +231,92 @@ class _ModelDetailScreenState extends State<ModelDetailScreen> {
               if (current.hasMainPhoto) ...[
                 const SizedBox(height: 12),
                 Text(
-                  'Общее фото авто',
+                  current.allPhotos.length > 1
+                      ? 'Фото авто (${current.allPhotos.length})'
+                      : 'Общее фото авто',
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
                 const SizedBox(height: 8),
-                GestureDetector(
-                  onTap: () => _openFullScreenPhoto(
-                    context,
-                    current.photoUrl,
-                    title: current.displayTitle,
-                  ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
-                    child: CachedNetworkImage(
-                      imageUrl: current.photoUrl,
-                      height: 220,
-                      width: double.infinity,
-                      fit: BoxFit.cover,
-                      placeholder: (_, _) => const SizedBox(
-                        height: 220,
-                        child: Center(child: CircularProgressIndicator()),
-                      ),
-                      errorWidget: (_, _, _) => const SizedBox(
-                        height: 120,
-                        child: Center(child: Text('Не удалось загрузить фото')),
-                      ),
-                    ),
+                SizedBox(
+                  height: 210,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    itemCount: current.allPhotos.length,
+                    separatorBuilder: (_, _) => const SizedBox(width: 10),
+                    itemBuilder: (_, idx) {
+                      final url = current.allPhotos[idx];
+                      final isMain = idx == 0;
+                      return GestureDetector(
+                        onTap: () => _openFullScreenPhoto(
+                          context,
+                          url,
+                          title: current.displayTitle,
+                        ),
+                        child: Stack(
+                          children: [
+                            ClipRRect(
+                              borderRadius: BorderRadius.circular(14),
+                              child: CachedNetworkImage(
+                                imageUrl: url,
+                                height: 210,
+                                width: current.allPhotos.length == 1
+                                    ? MediaQuery.of(context).size.width - 32
+                                    : 260,
+                                fit: BoxFit.cover,
+                                placeholder: (_, _) => Container(
+                                  width: 260,
+                                  color: colors.surfaceContainerHighest,
+                                  child: const Center(
+                                    child: CircularProgressIndicator(),
+                                  ),
+                                ),
+                                errorWidget: (_, _, _) => Container(
+                                  width: 260,
+                                  color: colors.surfaceContainerHighest,
+                                  child: const Center(
+                                    child: Text('Не удалось загрузить фото'),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            if (isMain && current.allPhotos.length > 1)
+                              Positioned(
+                                left: 8,
+                                top: 8,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 3,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: Colors.black.withValues(alpha: 0.65),
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                  child: const Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.star,
+                                        size: 13,
+                                        color: Colors.amber,
+                                      ),
+                                      SizedBox(width: 4),
+                                      Text(
+                                        'Главное',
+                                        style: TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      );
+                    },
                   ),
                 ),
               ],
@@ -270,30 +342,11 @@ class _ModelDetailScreenState extends State<ModelDetailScreen> {
   }
 
   Future<void> _confirmDelete(BuildContext context, CarModel current) async {
-    final pinCtrl = TextEditingController();
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Удалить модель?'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('«${current.displayTitle}» будет удалена из базы.'),
-            const SizedBox(height: 12),
-            TextField(
-              controller: pinCtrl,
-              obscureText: true,
-              keyboardType: TextInputType.number,
-              autofocus: true,
-              decoration: const InputDecoration(
-                labelText: 'Код подтверждения',
-                border: OutlineInputBorder(),
-                isDense: true,
-              ),
-            ),
-          ],
-        ),
+        content: Text('«${current.displayTitle}» будет удалена из базы.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
@@ -301,24 +354,18 @@ class _ModelDetailScreenState extends State<ModelDetailScreen> {
           ),
           FilledButton(
             style: FilledButton.styleFrom(backgroundColor: Colors.red),
-            onPressed: () {
-              if (pinCtrl.text.trim() == '2525') {
-                Navigator.pop(ctx, true);
-              } else {
-                ScaffoldMessenger.of(ctx).showSnackBar(
-                  const SnackBar(content: Text('Неверный код')),
-                );
-              }
-            },
+            onPressed: () => Navigator.pop(ctx, true),
             child: const Text('Удалить'),
           ),
         ],
       ),
     );
-    pinCtrl.dispose();
 
     if (confirmed != true || !context.mounted) return;
-    final err = await widget.appState.deleteModel(current.docId);
+    final err = await widget.appState.deleteModel(
+      current.docId,
+      title: current.displayTitle,
+    );
     if (!context.mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(content: Text(err ?? 'Модель удалена')),

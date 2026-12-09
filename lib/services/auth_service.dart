@@ -1,0 +1,438 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:crypto/crypto.dart';
+import 'package:device_info_plus/device_info_plus.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../models/app_user.dart';
+import '../models/car_model.dart';
+import '../models/pending_change.dart';
+import '../utils/normalizer.dart';
+
+class AuthService {
+  static const _usersCollection = 'app_users';
+  static const _pendingCollection = 'pending_changes';
+  static const _auditCollection = 'audit_logs';
+  static const _carCollection = 'car_models';
+
+  static const _keySavedLogin = 'auth_saved_login';
+  static const _keyDeviceInstallId = 'auth_device_install_id';
+
+  static const _superAdminLogin = 'Youxu';
+  static const _superAdminHash =
+      '03757d3c978cae963dc3e9622c05c2af00347a7699832d1d0e2111a68dff3b5d';
+
+  static String hashPassword(String password) {
+    return sha256
+        .convert(utf8.encode('infowire_v1:$password'))
+        .toString();
+  }
+
+  Future<({String deviceId, String deviceName})> getDeviceIdentity() async {
+    final prefs = await SharedPreferences.getInstance();
+    var installId = prefs.getString(_keyDeviceInstallId);
+    if (installId == null || installId.isEmpty) {
+      final rand = Random.secure();
+      final bytes = List<int>.generate(16, (_) => rand.nextInt(256));
+      installId = sha256.convert(bytes).toString().substring(0, 16);
+      await prefs.setString(_keyDeviceInstallId, installId);
+    }
+
+    String deviceName = 'Устройство';
+    String hardwareId = '';
+    try {
+      final plugin = DeviceInfoPlugin();
+      if (Platform.isAndroid) {
+        final info = await plugin.androidInfo;
+        deviceName = '${info.brand} ${info.model}'.trim();
+        hardwareId = info.id;
+      } else if (Platform.isWindows) {
+        final info = await plugin.windowsInfo;
+        deviceName = info.computerName;
+      }
+    } catch (_) {}
+
+    final combinedId = hardwareId.isNotEmpty
+        ? sha256.convert(utf8.encode('$hardwareId:$installId')).toString().substring(0, 24)
+        : installId;
+
+    return (deviceId: combinedId, deviceName: deviceName);
+  }
+
+  Future<String> getSavedLogin() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(_keySavedLogin) ?? '';
+  }
+
+  Future<void> saveSessionLogin(String normLogin) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_keySavedLogin, normLogin);
+  }
+
+  Future<void> clearSessionLogin() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove(_keySavedLogin);
+  }
+
+  Future<void> ensureSuperAdminExists() async {
+    final db = FirebaseFirestore.instance;
+    final ref = db.collection(_usersCollection).doc('youxu');
+    final snap = await ref.get();
+    if (!snap.exists) {
+      await ref.set({
+        'login': _superAdminLogin,
+        'loginNormalized': 'youxu',
+        'passwordHash': _superAdminHash,
+        'role': UserRole.superAdmin.firestoreValue,
+        'isBlocked': false,
+        'activeDeviceId': '',
+        'deviceName': '',
+        'lastLoginMillis': 0,
+        'permissions': UserPermissions.all.toMap(),
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+    }
+  }
+
+  Future<AppUser> login(String rawLogin, String password) async {
+    final normLogin = normalizeText(rawLogin);
+    if (normLogin.isEmpty || password.isEmpty) {
+      throw Exception('Введите логин и пароль');
+    }
+
+    if (normLogin == 'youxu') {
+      await ensureSuperAdminExists();
+    }
+
+    final device = await getDeviceIdentity();
+    final db = FirebaseFirestore.instance;
+    final userRef = db.collection(_usersCollection).doc(normLogin);
+    final inputHash = hashPassword(password);
+
+    final loggedInUser = await db.runTransaction<AppUser>((tx) async {
+      final snap = await tx.get(userRef);
+      if (!snap.exists || snap.data() == null) {
+        throw Exception('Неверный логин или пароль');
+      }
+
+      final user = AppUser.fromMap(snap.data()!, fallbackId: snap.id);
+      if (user.passwordHash != inputHash) {
+        throw Exception('Неверный логин или пароль');
+      }
+      if (user.isBlocked) {
+        throw Exception('Аккаунт заблокирован администратором');
+      }
+
+      if (user.activeDeviceId.isNotEmpty &&
+          user.activeDeviceId != device.deviceId) {
+        final devLabel = user.deviceName.isNotEmpty
+            ? ' (${user.deviceName})'
+            : '';
+        throw Exception(
+          'Этот логин уже привязан к другому устройству$devLabel. '
+          'Попросите администратора сбросить привязку.',
+        );
+      }
+
+      final nowMillis = DateTime.now().millisecondsSinceEpoch;
+      tx.set(
+        userRef,
+        {
+          'activeDeviceId': device.deviceId,
+          'deviceName': device.deviceName,
+          'lastLoginAt': FieldValue.serverTimestamp(),
+          'lastLoginMillis': nowMillis,
+        },
+        SetOptions(merge: true),
+      );
+
+      return AppUser(
+        login: user.login,
+        loginNormalized: user.loginNormalized,
+        passwordHash: user.passwordHash,
+        role: user.role,
+        isBlocked: user.isBlocked,
+        activeDeviceId: device.deviceId,
+        deviceName: device.deviceName,
+        lastLoginMillis: nowMillis,
+        permissions: user.effectivePermissions,
+      );
+    });
+
+    await saveSessionLogin(loggedInUser.loginNormalized);
+    await logAudit(
+      actorLogin: loggedInUser.login,
+      action: 'Вход в приложение',
+      target: device.deviceName,
+    );
+    return loggedInUser;
+  }
+
+  /// Validates that the saved session is still active, unblocked, and bound to this device.
+  Future<AppUser?> refreshSession(String normLogin) async {
+    if (normLogin.isEmpty) return null;
+    try {
+      final device = await getDeviceIdentity();
+      final snap = await FirebaseFirestore.instance
+          .collection(_usersCollection)
+          .doc(normLogin)
+          .get();
+      if (!snap.exists || snap.data() == null) return null;
+      final user = AppUser.fromMap(snap.data()!, fallbackId: snap.id);
+      if (user.isBlocked) return null;
+      if (user.activeDeviceId != device.deviceId) return null;
+      return user;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<List<AppUser>> fetchAllUsers() async {
+    final snap = await FirebaseFirestore.instance
+        .collection(_usersCollection)
+        .get();
+    final list = snap.docs
+        .map((d) => AppUser.fromMap(d.data(), fallbackId: d.id))
+        .toList();
+    list.sort((a, b) {
+      if (a.isSuperAdmin != b.isSuperAdmin) return a.isSuperAdmin ? -1 : 1;
+      if (a.isAdminOrAbove != b.isAdminOrAbove) {
+        return a.isAdminOrAbove ? -1 : 1;
+      }
+      return a.loginNormalized.compareTo(b.loginNormalized);
+    });
+    return list;
+  }
+
+  Future<void> createUser({
+    required String login,
+    required String password,
+    required UserRole role,
+    required UserPermissions permissions,
+    required String actorLogin,
+  }) async {
+    final trimmed = login.trim();
+    final norm = normalizeText(trimmed);
+    if (norm.isEmpty || password.length < 4) {
+      throw Exception('Логин обязателен, пароль минимум 4 символа');
+    }
+    if (norm == 'youxu') {
+      throw Exception('Нельзя перезаписать главного администратора');
+    }
+
+    final ref = FirebaseFirestore.instance.collection(_usersCollection).doc(norm);
+    final existing = await ref.get();
+    if (existing.exists) {
+      throw Exception('Пользователь «$trimmed» уже существует');
+    }
+
+    await ref.set({
+      'login': trimmed,
+      'loginNormalized': norm,
+      'passwordHash': hashPassword(password),
+      'role': role.firestoreValue,
+      'isBlocked': false,
+      'activeDeviceId': '',
+      'deviceName': '',
+      'lastLoginMillis': 0,
+      'permissions': permissions.toMap(),
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+
+    await logAudit(
+      actorLogin: actorLogin,
+      action: 'Создал пользователя',
+      target: '$trimmed (${role.displayName})',
+    );
+  }
+
+  Future<void> updateUser({
+    required AppUser user,
+    required String actorLogin,
+    String? newPassword,
+  }) async {
+    if (user.isSuperAdmin) return;
+    final payload = <String, dynamic>{
+      'role': user.role.firestoreValue,
+      'isBlocked': user.isBlocked,
+      'permissions': user.permissions.toMap(),
+    };
+    if (newPassword != null && newPassword.isNotEmpty) {
+      payload['passwordHash'] = hashPassword(newPassword);
+    }
+
+    await FirebaseFirestore.instance
+        .collection(_usersCollection)
+        .doc(user.loginNormalized)
+        .set(payload, SetOptions(merge: true));
+
+    await logAudit(
+      actorLogin: actorLogin,
+      action: 'Изменил права/статус',
+      target: user.login,
+    );
+  }
+
+  Future<void> resetUserDevice({
+    required AppUser user,
+    required String actorLogin,
+  }) async {
+    await FirebaseFirestore.instance
+        .collection(_usersCollection)
+        .doc(user.loginNormalized)
+        .set(
+      {
+        'activeDeviceId': '',
+        'deviceName': '',
+      },
+      SetOptions(merge: true),
+    );
+    await logAudit(
+      actorLogin: actorLogin,
+      action: 'Сбросил устройство',
+      target: user.login,
+    );
+  }
+
+  Future<void> deleteUser({
+    required AppUser user,
+    required String actorLogin,
+  }) async {
+    if (user.isSuperAdmin) {
+      throw Exception('Нельзя удалить главного администратора');
+    }
+    await FirebaseFirestore.instance
+        .collection(_usersCollection)
+        .doc(user.loginNormalized)
+        .delete();
+    await logAudit(
+      actorLogin: actorLogin,
+      action: 'Удалил пользователя',
+      target: user.login,
+    );
+  }
+
+  Future<void> submitPendingChange({
+    required String type,
+    required CarModel car,
+    required String proposedBy,
+  }) async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    final id = 'req_${now}_${car.docId.substring(0, 6)}';
+    await FirebaseFirestore.instance
+        .collection(_pendingCollection)
+        .doc(id)
+        .set({
+      'id': id,
+      'type': type,
+      'targetDocId': car.docId,
+      'proposedBy': proposedBy,
+      'status': 'pending',
+      'carData': car.toFirestoreMap(),
+      'createdAt': FieldValue.serverTimestamp(),
+      'createdAtMillis': now,
+    });
+    await logAudit(
+      actorLogin: proposedBy,
+      action: type == 'add' ? 'Заявка на добавление' : 'Заявка на правку',
+      target: car.displayTitle,
+    );
+  }
+
+  Future<List<PendingChange>> fetchPendingChanges() async {
+    final snap = await FirebaseFirestore.instance
+        .collection(_pendingCollection)
+        .where('status', isEqualTo: 'pending')
+        .get();
+    final list = snap.docs
+        .map((d) => PendingChange.fromMap(d.id, d.data()))
+        .toList()
+      ..sort((a, b) => b.createdAtMillis.compareTo(a.createdAtMillis));
+    return list;
+  }
+
+  Future<void> approvePendingChange({
+    required PendingChange change,
+    required String adminLogin,
+  }) async {
+    final db = FirebaseFirestore.instance;
+    final carPayload = change.car.toFirestoreMap()
+      ..['updatedAt'] = FieldValue.serverTimestamp()
+      ..['approvedBy'] = adminLogin;
+
+    await db
+        .collection(_carCollection)
+        .doc(change.car.docId)
+        .set(carPayload, SetOptions(merge: true));
+
+    await db.collection(_pendingCollection).doc(change.id).set(
+      {
+        'status': 'approved',
+        'reviewedBy': adminLogin,
+        'reviewedAt': FieldValue.serverTimestamp(),
+      },
+      SetOptions(merge: true),
+    );
+
+    await logAudit(
+      actorLogin: adminLogin,
+      action: 'Одобрил заявку',
+      target: '${change.car.displayTitle} (от ${change.proposedBy})',
+    );
+  }
+
+  Future<void> rejectPendingChange({
+    required PendingChange change,
+    required String adminLogin,
+  }) async {
+    await FirebaseFirestore.instance
+        .collection(_pendingCollection)
+        .doc(change.id)
+        .set(
+      {
+        'status': 'rejected',
+        'reviewedBy': adminLogin,
+        'reviewedAt': FieldValue.serverTimestamp(),
+      },
+      SetOptions(merge: true),
+    );
+
+    await logAudit(
+      actorLogin: adminLogin,
+      action: 'Отклонил заявку',
+      target: '${change.car.displayTitle} (от ${change.proposedBy})',
+    );
+  }
+
+  Future<void> logAudit({
+    required String actorLogin,
+    required String action,
+    required String target,
+  }) async {
+    try {
+      await FirebaseFirestore.instance.collection(_auditCollection).add({
+        'actorLogin': actorLogin,
+        'action': action,
+        'target': target,
+        'timestamp': FieldValue.serverTimestamp(),
+        'timestampMillis': DateTime.now().millisecondsSinceEpoch,
+      });
+    } catch (_) {}
+  }
+
+  Future<List<AuditLogEntry>> fetchAuditLogs({int limit = 25}) async {
+    try {
+      final snap = await FirebaseFirestore.instance
+          .collection(_auditCollection)
+          .orderBy('timestamp', descending: true)
+          .limit(limit)
+          .get();
+      return snap.docs
+          .map((d) => AuditLogEntry.fromMap(d.id, d.data()))
+          .toList();
+    } catch (_) {
+      return [];
+    }
+  }
+}

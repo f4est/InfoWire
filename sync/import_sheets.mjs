@@ -153,6 +153,7 @@ async function main() {
         if (!snap.exists) {
           payload.createdAt = nowTs;
           payload.photoUrl = '';
+          payload.photos = [];
           payload.notes = '';
           payload.isManuallyEdited = false;
         }

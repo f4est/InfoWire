@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import '../models/app_user.dart';
 import '../models/car_model.dart';
 import '../models/tracker_guide.dart';
+import '../services/auth_service.dart';
 import '../services/brand_logo_service.dart';
 import '../services/firestore_sync_service.dart';
 import '../services/local_cache_service.dart';
@@ -17,6 +19,11 @@ class AppState extends ChangeNotifier {
   final LocalCacheService cacheService;
   final FirestoreSyncService syncService;
   final BrandLogoService brandLogoService = BrandLogoService();
+  final AuthService authService = AuthService();
+
+  AppUser? _currentUser;
+  bool _isAuthChecking = true;
+  int _pendingCount = 0;
 
   List<CarModel> _allModels = [];
   List<CarModel> _filteredModels = [];
@@ -82,6 +89,12 @@ class AppState extends ChangeNotifier {
   bool get onlyWithPhoto => _onlyWithPhoto;
 
   bool get isInitialLoading => _isInitialLoading;
+  bool get isAuthChecking => _isAuthChecking;
+  bool get isLoggedIn => _currentUser != null;
+  AppUser? get currentUser => _currentUser;
+  UserPermissions get permissions =>
+      _currentUser?.effectivePermissions ?? const UserPermissions();
+  int get pendingCount => _pendingCount;
   bool get isSyncing => _isSyncing;
   int get lastSyncMillis => _lastSyncMillis;
   String? get lastSyncError => _lastSyncError;
@@ -113,7 +126,45 @@ class AppState extends ChangeNotifier {
     _isInitialLoading = false;
     notifyListeners();
 
+    final fbOk = await syncService.initFirebase();
+    if (fbOk) {
+      final savedLogin = await authService.getSavedLogin();
+      if (savedLogin.isNotEmpty) {
+        _currentUser = await authService.refreshSession(savedLogin);
+        if (_currentUser == null) {
+          await authService.clearSessionLogin();
+        }
+      }
+    }
+    _isAuthChecking = false;
+    notifyListeners();
+
+    if (_currentUser != null) {
+      await syncNow(silent: true);
+    }
+  }
+
+  Future<void> login(String loginText, String password) async {
+    await syncService.initFirebase();
+    final user = await authService.login(loginText, password);
+    _currentUser = user;
+    notifyListeners();
     await syncNow(silent: true);
+  }
+
+  Future<void> logout() async {
+    final loginName = _currentUser?.login;
+    _currentUser = null;
+    _pendingCount = 0;
+    notifyListeners();
+    await authService.clearSessionLogin();
+    if (loginName != null && loginName.isNotEmpty) {
+      await authService.logAudit(
+        actorLogin: loginName,
+        action: 'Выход из приложения',
+        target: '',
+      );
+    }
   }
 
   Future<void> setThemeMode(ThemeMode mode) async {
@@ -139,6 +190,27 @@ class AppState extends ChangeNotifier {
     );
 
     if (syncService.isFirebaseReady) {
+      if (_currentUser != null) {
+        final refreshed = await authService.refreshSession(
+          _currentUser!.loginNormalized,
+        );
+        if (refreshed == null) {
+          _currentUser = null;
+          _pendingCount = 0;
+          await authService.clearSessionLogin();
+          _isSyncing = false;
+          notifyListeners();
+          return 0;
+        }
+        _currentUser = refreshed;
+        if (_currentUser!.isAdminOrAbove ||
+            _currentUser!.effectivePermissions.canApproveChanges) {
+          final pending = await authService.fetchPendingChanges();
+          _pendingCount = pending.length;
+        } else {
+          _pendingCount = 0;
+        }
+      }
       _brandLogos = await brandLogoService.fetchFromFirestore();
       _trackerGuides = await syncService.fetchTrackerGuides();
     }
@@ -158,6 +230,37 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<({bool submittedAsProposal, String? error})> saveModelOrPropose(
+    CarModel model, {
+    required bool isNew,
+  }) async {
+    final user = _currentUser;
+    if (user == null) {
+      return (submittedAsProposal: false, error: 'Необходимо войти в аккаунт');
+    }
+
+    if (user.isAdminOrAbove || permissions.canDirectEdit) {
+      final err = await saveModel(model);
+      await authService.logAudit(
+        actorLogin: user.login,
+        action: isNew ? 'Добавил модель' : 'Отредактировал модель',
+        target: model.displayTitle,
+      );
+      return (submittedAsProposal: false, error: err);
+    }
+
+    try {
+      await authService.submitPendingChange(
+        type: isNew ? 'add' : 'edit',
+        car: model,
+        proposedBy: user.login,
+      );
+      return (submittedAsProposal: true, error: null);
+    } catch (e) {
+      return (submittedAsProposal: false, error: 'Ошибка отправки заявки: $e');
+    }
+  }
+
   Future<String?> saveModel(CarModel model) async {
     final idx = _allModels.indexWhere((m) => m.docId == model.docId);
     if (idx >= 0) {
@@ -172,12 +275,20 @@ class AppState extends ChangeNotifier {
     return syncService.upsertModel(model);
   }
 
-  Future<String?> deleteModel(String docId) async {
+  Future<String?> deleteModel(String docId, {String title = ''}) async {
     _allModels.removeWhere((m) => m.docId == docId);
     _rebuildDerivedState();
     notifyListeners();
     await cacheService.saveCachedModels(_allModels);
-    return syncService.deleteModel(docId);
+    final err = await syncService.deleteModel(docId);
+    if (_currentUser != null) {
+      await authService.logAudit(
+        actorLogin: _currentUser!.login,
+        action: 'Удалил модель',
+        target: title.isNotEmpty ? title : docId,
+      );
+    }
+    return err;
   }
 
   Future<String?> saveTrackerGuide(TrackerGuide guide) async {

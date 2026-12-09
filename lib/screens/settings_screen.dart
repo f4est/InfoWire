@@ -3,6 +3,7 @@ import '../models/car_model.dart';
 import '../services/app_update_service.dart';
 import '../services/local_cache_service.dart';
 import '../state/app_state.dart';
+import 'admin_panel_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   final AppState appState;
@@ -127,12 +128,82 @@ class _SettingsScreenState extends State<SettingsScreen> {
       listenable: widget.appState,
       builder: (context, _) {
         final state = widget.appState;
+        final user = state.currentUser;
+        final perms = state.permissions;
+        final isAdmin = user?.isAdminOrAbove ?? false;
+        final canAdminPanel =
+            isAdmin || perms.canManageUsers || perms.canApproveChanges;
+        final canSync = isAdmin || perms.canSyncDatabase;
+        final canLogs = isAdmin || perms.canViewImportLogs;
 
         return Scaffold(
           appBar: AppBar(title: const Text('Настройки')),
           body: ListView(
             padding: const EdgeInsets.all(16),
             children: [
+              if (user != null) ...[
+                Card(
+                  child: ListTile(
+                    leading: CircleAvatar(
+                      backgroundColor:
+                          Theme.of(context).colorScheme.primaryContainer,
+                      child: Icon(
+                        user.isSuperAdmin
+                            ? Icons.workspace_premium_outlined
+                            : user.isAdminOrAbove
+                                ? Icons.admin_panel_settings_outlined
+                                : Icons.person_outline,
+                      ),
+                    ),
+                    title: Text(
+                      '${user.login} (${user.role.displayName})',
+                      style: const TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    subtitle: Text(
+                      user.deviceName.isNotEmpty
+                          ? 'Устройство: ${user.deviceName}'
+                          : 'Аккаунт привязан к этому устройству',
+                    ),
+                    trailing: TextButton(
+                      onPressed: () => state.logout(),
+                      child: const Text('Выйти'),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
+              if (canAdminPanel) ...[
+                Card(
+                  child: ListTile(
+                    leading: const Icon(Icons.shield_outlined),
+                    title: const Text(
+                      'Админ-панель и контроль',
+                      style: TextStyle(fontWeight: FontWeight.w700),
+                    ),
+                    subtitle: const Text(
+                      'Пользователи, гибкие права, заявки, аудит',
+                    ),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (state.pendingCount > 0)
+                          Badge(label: Text('${state.pendingCount}')),
+                        const SizedBox(width: 6),
+                        const Icon(Icons.chevron_right),
+                      ],
+                    ),
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => AdminPanelScreen(appState: state),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+                const SizedBox(height: 20),
+              ],
               Text(
                 'Оформление',
                 style: Theme.of(context).textTheme.titleMedium,
@@ -234,78 +305,81 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 ),
               ),
-              const SizedBox(height: 20),
-              Text(
-                'Синхронизация базы',
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-              const SizedBox(height: 8),
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Моделей в базе: ${state.allModels.length}'),
-                      const SizedBox(height: 2),
-                      Text('Последнее обновление: ${_formatMillis(state.lastSyncMillis)}'),
-                      if (state.lastSyncError != null) ...[
-                        const SizedBox(height: 6),
-                        const Text(
-                          'Нет подключения к серверу',
-                          style: TextStyle(color: Colors.orange),
-                        ),
-                      ],
-                      const SizedBox(height: 12),
-                      Wrap(
-                        spacing: 8,
-                        runSpacing: 8,
-                        children: [
-                          FilledButton.icon(
-                            onPressed: state.isSyncing
-                                ? null
-                                : () async {
-                                    final count = await state.syncNow();
-                                    if (!context.mounted) return;
-                                    ScaffoldMessenger.of(context).showSnackBar(
-                                      SnackBar(
-                                        content: Text(
-                                          state.lastSyncError != null
-                                              ? 'Ошибка синхронизации'
-                                              : 'Обновлено записей: $count',
-                                        ),
-                                      ),
-                                    );
-                                  },
-                            icon: const Icon(Icons.sync),
-                            label: const Text('Обновить базу'),
-                          ),
-                          OutlinedButton(
-                            onPressed: state.isSyncing
-                                ? null
-                                : () => state.syncNow(forceFull: true),
-                            child: const Text('Полная загрузка'),
+              if (canSync) ...[
+                const SizedBox(height: 20),
+                Text(
+                  'Синхронизация базы',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+                const SizedBox(height: 8),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text('Моделей в базе: ${state.allModels.length}'),
+                        const SizedBox(height: 2),
+                        Text('Последнее обновление: ${_formatMillis(state.lastSyncMillis)}'),
+                        if (state.lastSyncError != null) ...[
+                          const SizedBox(height: 6),
+                          const Text(
+                            'Нет подключения к серверу',
+                            style: TextStyle(color: Colors.orange),
                           ),
                         ],
-                      ),
-                    ],
+                        const SizedBox(height: 12),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            FilledButton.icon(
+                              onPressed: state.isSyncing
+                                  ? null
+                                  : () async {
+                                      final count = await state.syncNow();
+                                      if (!context.mounted) return;
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        SnackBar(
+                                          content: Text(
+                                            state.lastSyncError != null
+                                                ? 'Ошибка синхронизации'
+                                                : 'Обновлено записей: $count',
+                                          ),
+                                        ),
+                                      );
+                                    },
+                              icon: const Icon(Icons.sync),
+                              label: const Text('Обновить базу'),
+                            ),
+                            OutlinedButton(
+                              onPressed: state.isSyncing
+                                  ? null
+                                  : () => state.syncNow(forceFull: true),
+                              child: const Text('Полная загрузка'),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
-              const SizedBox(height: 20),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    'История импорта',
-                    style: Theme.of(context).textTheme.titleMedium,
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.refresh),
-                    onPressed: _loadingLogs ? null : _loadSyncLogs,
-                  ),
-                ],
-              ),
+              ],
+              if (canLogs) ...[
+                const SizedBox(height: 20),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'История импорта',
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                    IconButton(
+                      icon: const Icon(Icons.refresh),
+                      onPressed: _loadingLogs ? null : _loadSyncLogs,
+                    ),
+                  ],
+                ),
               if (_loadingLogs)
                 const Center(
                   child: Padding(
@@ -350,6 +424,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                   );
                 }),
+              ],
             ],
           ),
         );

@@ -46,10 +46,11 @@ class _ModelFormScreenState extends State<ModelFormScreen> {
 
   late final TextEditingController _notesCtrl;
 
-  // Per-wire photos + main photo
+  // Per-wire photos + multi main photos
   final Map<String, String> _wirePhotos = {};
   String? _uploadingKey;
-  String _photoUrl = '';
+  final List<String> _photos = [];
+  String _mainPhotoUrl = '';
   bool _isUploadingMainPhoto = false;
   bool _isSaving = false;
   int _wireTabIndex = 0;
@@ -86,7 +87,10 @@ class _ModelFormScreenState extends State<ModelFormScreen> {
       _wirePhotos['canMinus'] = c.canMinus.photoUrl;
     }
 
-    _photoUrl = c?.photoUrl ?? '';
+    if (c != null) {
+      _photos.addAll(c.allPhotos);
+      _mainPhotoUrl = c.mainPhotoUrl;
+    }
     _notesCtrl = TextEditingController(text: c?.notes ?? '');
   }
 
@@ -125,9 +129,12 @@ class _ModelFormScreenState extends State<ModelFormScreen> {
     try {
       final url = await _pickCompressUpload(source);
       if (url == null || !mounted) return;
-      setState(() => _photoUrl = url);
+      setState(() {
+        if (!_photos.contains(url)) _photos.add(url);
+        if (_mainPhotoUrl.isEmpty) _mainPhotoUrl = url;
+      });
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Общее фото загружено')),
+        const SnackBar(content: Text('Фото добавлено')),
       );
     } catch (e) {
       if (!mounted) return;
@@ -236,7 +243,8 @@ class _ModelFormScreenState extends State<ModelFormScreen> {
         photoUrl: _wirePhotos['canMinus'] ?? '',
       ),
       side: WireField.fromRaw(_sideCtrl.text),
-      photoUrl: _photoUrl.trim(),
+      photoUrl: _mainPhotoUrl.trim(),
+      photos: List<String>.from(_photos),
       notes: _notesCtrl.text.trim(),
       isManuallyEdited: true,
       source: widget.existingCar?.source ?? 'app',
@@ -245,19 +253,29 @@ class _ModelFormScreenState extends State<ModelFormScreen> {
       updatedAtMillis: DateTime.now().millisecondsSinceEpoch,
     );
 
-    final err = await widget.appState.saveModel(car);
+    final res = await widget.appState.saveModelOrPropose(
+      car,
+      isNew: widget.existingCar == null,
+    );
     if (!mounted) return;
     setState(() => _isSaving = false);
 
-    if (err != null) {
+    if (res.error != null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Сохранено локально. $err')),
+        SnackBar(content: Text(res.error!)),
       );
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Сохранено в Firestore')),
-      );
+      return;
     }
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          res.submittedAsProposal
+              ? 'Заявка отправлена администратору на одобрение'
+              : 'Сохранено в базе',
+        ),
+      ),
+    );
     Navigator.pop(context);
   }
 
@@ -468,61 +486,114 @@ class _ModelFormScreenState extends State<ModelFormScreen> {
 
             const SizedBox(height: 8),
             Text(
-              'Общее фото автомобиля',
+              'Фотографии автомобиля (${_photos.length})',
               style: Theme.of(context).textTheme.labelLarge,
             ),
             const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: _isUploadingMainPhoto
-                        ? null
-                        : () => _pickMainPhoto(ImageSource.camera),
-                    icon: const Icon(Icons.camera_alt_outlined),
-                    label: const Text('Камера'),
+            if ((widget.appState.currentUser?.isAdminOrAbove ?? false) ||
+                widget.appState.permissions.canUploadPhotos)
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: _isUploadingMainPhoto
+                          ? null
+                          : () => _pickMainPhoto(ImageSource.camera),
+                      icon: const Icon(Icons.camera_alt_outlined),
+                      label: const Text('Камера'),
+                    ),
                   ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: OutlinedButton.icon(
-                    onPressed: _isUploadingMainPhoto
-                        ? null
-                        : () => _pickMainPhoto(ImageSource.gallery),
-                    icon: const Icon(Icons.photo_library_outlined),
-                    label: const Text('Галерея'),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: _isUploadingMainPhoto
+                          ? null
+                          : () => _pickMainPhoto(ImageSource.gallery),
+                      icon: const Icon(Icons.photo_library_outlined),
+                      label: const Text('Галерея'),
+                    ),
                   ),
-                ),
-              ],
-            ),
+                ],
+              ),
             if (_isUploadingMainPhoto)
               const Padding(
                 padding: EdgeInsets.symmetric(vertical: 8),
                 child: LinearProgressIndicator(),
               ),
-            if (_photoUrl.trim().isNotEmpty) ...[
+            if (_photos.isNotEmpty) ...[
               const SizedBox(height: 10),
-              Stack(
-                children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
-                    child: CachedNetworkImage(
-                      imageUrl: _photoUrl,
-                      height: 160,
-                      width: double.infinity,
-                      fit: BoxFit.cover,
-                    ),
-                  ),
-                  Positioned(
-                    top: 6,
-                    right: 6,
-                    child: IconButton.filled(
-                      tooltip: 'Удалить фото',
-                      onPressed: () => setState(() => _photoUrl = ''),
-                      icon: const Icon(Icons.close, size: 18),
-                    ),
-                  ),
-                ],
+              SizedBox(
+                height: 150,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: _photos.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 10),
+                  itemBuilder: (_, idx) {
+                    final url = _photos[idx];
+                    final isMain = url == _mainPhotoUrl;
+                    return Stack(
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(12),
+                          child: CachedNetworkImage(
+                            imageUrl: url,
+                            height: 150,
+                            width: 180,
+                            fit: BoxFit.cover,
+                          ),
+                        ),
+                        Positioned(
+                          top: 6,
+                          left: 6,
+                          child: FilledButton.tonalIcon(
+                            style: FilledButton.styleFrom(
+                              visualDensity: VisualDensity.compact,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
+                              ),
+                              backgroundColor: isMain
+                                  ? Colors.amber
+                                  : Colors.black54,
+                              foregroundColor:
+                                  isMain ? Colors.black : Colors.white,
+                            ),
+                            onPressed: () {
+                              setState(() => _mainPhotoUrl = url);
+                            },
+                            icon: Icon(
+                              isMain ? Icons.star : Icons.star_border,
+                              size: 16,
+                            ),
+                            label: Text(
+                              isMain ? 'Главное' : 'Сделать главным',
+                              style: const TextStyle(fontSize: 11),
+                            ),
+                          ),
+                        ),
+                        Positioned(
+                          top: 6,
+                          right: 6,
+                          child: IconButton.filled(
+                            visualDensity: VisualDensity.compact,
+                            tooltip: 'Удалить фото',
+                            onPressed: () {
+                              setState(() {
+                                _photos.removeAt(idx);
+                                if (_mainPhotoUrl == url) {
+                                  _mainPhotoUrl = _photos.isNotEmpty
+                                      ? _photos.first
+                                      : '';
+                                }
+                              });
+                            },
+                            icon: const Icon(Icons.close, size: 16),
+                          ),
+                        ),
+                      ],
+                    );
+                  },
+                ),
               ),
             ],
             const SizedBox(height: 12),

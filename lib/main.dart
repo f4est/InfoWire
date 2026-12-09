@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'screens/home_shell.dart';
+import 'screens/login_screen.dart';
 import 'services/app_update_service.dart';
 import 'services/firestore_sync_service.dart';
 import 'services/local_cache_service.dart';
@@ -204,14 +205,26 @@ class _InfoWireAppState extends State<InfoWireApp> with WidgetsBindingObserver {
     return ListenableBuilder(
       listenable: widget.appState,
       builder: (context, _) {
+        final state = widget.appState;
+        final Widget homeWidget;
+        if (state.isAuthChecking) {
+          homeWidget = const Scaffold(
+            body: Center(child: CircularProgressIndicator()),
+          );
+        } else if (!state.isLoggedIn) {
+          homeWidget = LoginScreen(appState: state);
+        } else {
+          homeWidget = HomeShell(appState: state);
+        }
+
         return MaterialApp(
           navigatorKey: _navKey,
           title: 'InfoWire',
           debugShowCheckedModeBanner: false,
           theme: buildTheme(lightScheme),
           darkTheme: buildTheme(darkScheme),
-          themeMode: widget.appState.themeMode,
-          home: HomeShell(appState: widget.appState),
+          themeMode: state.themeMode,
+          home: homeWidget,
         );
       },
     );

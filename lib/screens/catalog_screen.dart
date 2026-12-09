@@ -212,18 +212,22 @@ class _CatalogScreenState extends State<CatalogScreen> {
               ),
             ],
           ),
-          floatingActionButton: FloatingActionButton.extended(
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => ModelFormScreen(appState: state),
-                ),
-              );
-            },
-            icon: const Icon(Icons.add),
-            label: const Text('Добавить'),
-          ),
+          floatingActionButton: ((state.currentUser?.isAdminOrAbove ?? false) ||
+                  state.permissions.canDirectEdit ||
+                  state.permissions.canProposeAdd)
+              ? FloatingActionButton.extended(
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => ModelFormScreen(appState: state),
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.add),
+                  label: const Text('Добавить'),
+                )
+              : null,
         );
       },
     );

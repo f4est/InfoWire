@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:infowire/models/app_user.dart';
 import 'package:infowire/models/car_model.dart';
 import 'package:infowire/models/tracker_guide.dart';
+import 'package:infowire/services/auth_service.dart';
 import 'package:infowire/utils/normalizer.dart';
 import 'package:infowire/utils/wire_colors.dart';
 
@@ -109,5 +111,55 @@ void main() {
     expect(single, isNotNull);
     expect(single!.primary, const Color(0xFFEF4444));
     expect(single.stripe, isNull);
+  });
+
+  test('CarModel supports multiple photos with main photo selection', () {
+    final car = CarModel(
+      docId: 'c1',
+      normalizedKey: 'kia|k5|2021',
+      brand: 'Kia',
+      brandNormalized: 'kia',
+      model: 'K5',
+      modelNormalized: 'k5',
+      modelRaw: 'K5 2021',
+      year: '2021',
+      yearNormalized: '2021',
+      starter: WireField.empty,
+      fuelPump: WireField.empty,
+      plus: WireField.empty,
+      minus: WireField.empty,
+      side: WireField.empty,
+      photoUrl: 'https://img/main.jpg',
+      photos: ['https://img/1.jpg', 'https://img/main.jpg', 'https://img/2.jpg'],
+      notes: '',
+      isManuallyEdited: true,
+      source: 'app',
+      updatedAtMillis: 100,
+    );
+
+    expect(car.mainPhotoUrl, 'https://img/main.jpg');
+    expect(car.allPhotos, ['https://img/main.jpg', 'https://img/1.jpg', 'https://img/2.jpg']);
+  });
+
+  test('AppUser roles and permissions serialize cleanly', () {
+    final hash = AuthService.hashPassword('test1234');
+    expect(hash.length, 64);
+
+    final user = AppUser.fromMap({
+      'login': 'Master1',
+      'passwordHash': hash,
+      'role': 'user',
+      'activeDeviceId': 'dev1',
+      'deviceName': 'Pixel 8',
+      'permissions': {
+        'canViewCars': true,
+        'canDeleteCar': true,
+        'canDirectEdit': false,
+      },
+    });
+
+    expect(user.isSuperAdmin, isFalse);
+    expect(user.permissions.canDeleteCar, isTrue);
+    expect(user.permissions.canDirectEdit, isFalse);
   });
 }
