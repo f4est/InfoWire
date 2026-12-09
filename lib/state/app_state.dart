@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import '../l10n/app_strings.dart';
 import '../models/app_user.dart';
@@ -31,6 +33,14 @@ class AppState extends ChangeNotifier {
   AppUser? _currentUser;
   bool _isAuthChecking = true;
   int _pendingCount = 0;
+
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _pendingSub;
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _modelsSub;
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _trackersSub;
+  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _logosSub;
+  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _userSub;
+  String _listeningLogin = '';
+  bool _listeningPending = false;
 
   // Anti-scraping sliding window (5 minutes)
   final List<int> _recentCardViews = [];
@@ -203,6 +213,9 @@ class AppState extends ChangeNotifier {
     if (_currentUser != null && !_isOffline) {
       await syncNow(silent: true);
     }
+    if (_currentUser != null && syncService.isFirebaseReady) {
+      _startRealtimeListeners();
+    }
   }
 
   Future<void> setLanguageCode(String code) async {
@@ -261,10 +274,12 @@ class AppState extends ChangeNotifier {
     await authService.applyScreenProtection(isScreenProtected);
     notifyListeners();
     await syncNow(silent: true);
+    _startRealtimeListeners();
   }
 
   Future<void> logout() async {
     final loginName = _currentUser?.login;
+    await _stopRealtimeListeners();
     _currentUser = null;
     _pendingCount = 0;
     await authService.applyScreenProtection(true);
@@ -343,7 +358,173 @@ class AppState extends ChangeNotifier {
     _isSyncing = false;
     _rebuildDerivedState();
     notifyListeners();
+    if (_currentUser != null && syncService.isFirebaseReady) {
+      _startRealtimeListeners();
+    }
     return result.updatedCount;
+  }
+
+  void _startRealtimeListeners() {
+    final user = _currentUser;
+    if (user == null || !syncService.isFirebaseReady) return;
+    final canApprove =
+        user.isAdminOrAbove || user.effectivePermissions.canApproveChanges;
+
+    if (_listeningLogin == user.loginNormalized &&
+        _modelsSub != null &&
+        _listeningPending == canApprove) {
+      return;
+    }
+
+    _stopRealtimeListenersSync();
+    _listeningLogin = user.loginNormalized;
+    _listeningPending = canApprove;
+
+    try {
+      final db = FirebaseFirestore.instance;
+
+      _modelsSub = db.collection('car_models').snapshots().listen(
+        (snap) {
+          if (snap.metadata.isFromCache && _allModels.isNotEmpty) return;
+          if (snap.docChanges.isEmpty) return;
+          final map = {for (final m in _allModels) m.docId: m};
+          var changed = false;
+          for (final change in snap.docChanges) {
+            final data = change.doc.data();
+            if (change.type == DocumentChangeType.removed) {
+              if (map.remove(change.doc.id) != null) changed = true;
+            } else if (data != null) {
+              map[change.doc.id] =
+                  CarModel.fromMap(data, fallbackId: change.doc.id);
+              changed = true;
+            }
+          }
+          if (changed) {
+            _allModels = map.values.toList();
+            _isOffline = false;
+            _rebuildDerivedState();
+            notifyListeners();
+            cacheService.saveCachedModels(_allModels);
+          }
+        },
+        onError: (_) {},
+      );
+
+      _trackersSub = db.collection('tracker_guides').snapshots().listen(
+        (snap) {
+          if (snap.metadata.isFromCache && _trackerGuides.isNotEmpty) return;
+          final list = snap.docs
+              .map((d) => TrackerGuide.fromMap(d.data(), fallbackId: d.id))
+              .toList()
+            ..sort(
+              (a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()),
+            );
+          _trackerGuides = list;
+          notifyListeners();
+          cacheService.saveCachedTrackers(list);
+        },
+        onError: (_) {},
+      );
+
+      _logosSub = db.collection('brand_logos').snapshots().listen(
+        (snap) {
+          if (snap.metadata.isFromCache && _brandLogos.isNotEmpty) return;
+          final logos = <String, String>{};
+          for (final d in snap.docs) {
+            final data = d.data();
+            final url = (data['photoUrl'] ?? '').toString().trim();
+            if (url.isNotEmpty) logos[d.id] = url;
+          }
+          _brandLogos = logos;
+          notifyListeners();
+        },
+        onError: (_) {},
+      );
+
+      _userSub = db
+          .collection('app_users')
+          .doc(user.loginNormalized)
+          .snapshots()
+          .listen(
+        (doc) async {
+          if (!doc.exists || doc.data() == null) return;
+          final updated = AppUser.fromMap(doc.data()!);
+          if (updated.isBlocked) {
+            await logout();
+            return;
+          }
+          final prevProtected = isScreenProtected;
+          _currentUser = updated;
+          await authService.saveCachedUser(updated);
+          if (prevProtected != isScreenProtected) {
+            await authService.applyScreenProtection(isScreenProtected);
+          }
+          notifyListeners();
+          final nowCanApprove = updated.isAdminOrAbove ||
+              updated.effectivePermissions.canApproveChanges;
+          if (nowCanApprove != _listeningPending) {
+            _startRealtimeListeners();
+          }
+        },
+        onError: (_) {},
+      );
+
+      if (canApprove) {
+        _pendingSub = db
+            .collection('pending_changes')
+            .where('status', isEqualTo: 'pending')
+            .snapshots()
+            .listen(
+          (snap) {
+            if (_pendingCount != snap.docs.length) {
+              _pendingCount = snap.docs.length;
+              notifyListeners();
+            }
+          },
+          onError: (_) {},
+        );
+      } else {
+        _pendingCount = 0;
+      }
+    } catch (_) {
+      // Ignore if Firestore is unavailable
+    }
+  }
+
+  void _stopRealtimeListenersSync() {
+    _pendingSub?.cancel();
+    _pendingSub = null;
+    _modelsSub?.cancel();
+    _modelsSub = null;
+    _trackersSub?.cancel();
+    _trackersSub = null;
+    _logosSub?.cancel();
+    _logosSub = null;
+    _userSub?.cancel();
+    _userSub = null;
+    _listeningLogin = '';
+    _listeningPending = false;
+  }
+
+  Future<void> _stopRealtimeListeners() async {
+    await _pendingSub?.cancel();
+    _pendingSub = null;
+    await _modelsSub?.cancel();
+    _modelsSub = null;
+    await _trackersSub?.cancel();
+    _trackersSub = null;
+    await _logosSub?.cancel();
+    _logosSub = null;
+    await _userSub?.cancel();
+    _userSub = null;
+    _listeningLogin = '';
+    _listeningPending = false;
+  }
+
+  @override
+  void dispose() {
+    _stopRealtimeListenersSync();
+    super.dispose();
   }
 
   Future<void> saveBrandLogo(String brand, String photoUrl) async {

@@ -175,4 +175,29 @@ void main() {
     expect(LocalCipher.decryptText(encrypted, 'wrong_device'), isNull);
     expect(LocalCipher.decryptText(plain, secret), plain);
   });
+
+  test('CarModel prioritizes user photos over autoPhotoUrl', () {
+    final autoOnly = CarModel.fromMap({
+      'brand': 'Toyota',
+      'model': 'Camry',
+      'year': '2020',
+      'autoPhotoUrl': 'https://upload.wikimedia.org/camry.jpg',
+    });
+    expect(autoOnly.isAutoPhoto, isTrue);
+    expect(autoOnly.mainPhotoUrl, 'https://upload.wikimedia.org/camry.jpg');
+    expect(autoOnly.toFirestoreMap()['photoUrl'], '');
+    expect(autoOnly.toFirestoreMap()['autoPhotoUrl'],
+        'https://upload.wikimedia.org/camry.jpg');
+
+    final withUserPhoto = CarModel.fromMap({
+      'brand': 'Toyota',
+      'model': 'Camry',
+      'year': '2020',
+      'photoUrl': 'https://cdn.example.com/user_camry.jpg',
+      'autoPhotoUrl': 'https://upload.wikimedia.org/camry.jpg',
+    });
+    expect(withUserPhoto.isAutoPhoto, isFalse);
+    expect(withUserPhoto.mainPhotoUrl, 'https://cdn.example.com/user_camry.jpg');
+    expect(withUserPhoto.allPhotos, ['https://cdn.example.com/user_camry.jpg']);
+  });
 }

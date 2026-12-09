@@ -121,6 +121,7 @@ class _ModelDetailScreenState extends State<ModelDetailScreen> {
                                     final url = current.allPhotos[idx];
                                     final img = CachedNetworkImage(
                                       imageUrl: url,
+                                      memCacheWidth: 1080,
                                       fit: BoxFit.cover,
                                       placeholder: (_, _) => Container(
                                         color: colors.surfaceContainerHighest,
@@ -194,7 +195,31 @@ class _ModelDetailScreenState extends State<ModelDetailScreen> {
                                       ),
                                     ),
                                   ),
-                                if (_photoPageIndex == 0 &&
+                                if (current.isAutoPhoto)
+                                  Positioned(
+                                    left: 12,
+                                    bottom: 12,
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 4,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color:
+                                            Colors.black.withValues(alpha: 0.65),
+                                        borderRadius: BorderRadius.circular(8),
+                                      ),
+                                      child: const Text(
+                                        'Автофото (из сети)',
+                                        style: TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                    ),
+                                  )
+                                else if (_photoPageIndex == 0 &&
                                     current.allPhotos.length > 1)
                                   Positioned(
                                     left: 12,
@@ -895,6 +920,7 @@ class _WireCard extends StatelessWidget {
                             imageUrl: field.photoUrl,
                             height: 68,
                             width: 68,
+                            memCacheWidth: 200,
                             fit: BoxFit.cover,
                             placeholder: (_, _) => Container(
                               height: 68,

@@ -80,6 +80,7 @@ class CarModel {
   final WireField side;
   final String photoUrl;
   final List<String> photos;
+  final String autoPhotoUrl;
   final String notes;
   final bool isManuallyEdited;
   final String source;
@@ -126,6 +127,7 @@ class CarModel {
     required this.side,
     required this.photoUrl,
     this.photos = const [],
+    this.autoPhotoUrl = '',
     required this.notes,
     required this.isManuallyEdited,
     required this.source,
@@ -133,7 +135,7 @@ class CarModel {
     required this.updatedAtMillis,
   });
 
-  List<String> get allPhotos {
+  List<String> get userPhotos {
     final list = <String>[];
     if (photoUrl.trim().isNotEmpty) list.add(photoUrl.trim());
     for (final p in photos) {
@@ -144,6 +146,17 @@ class CarModel {
     }
     return list;
   }
+
+  /// User-uploaded photos take priority over auto-fetched photo from network/base.
+  List<String> get allPhotos {
+    final user = userPhotos;
+    if (user.isNotEmpty) return user;
+    final auto = autoPhotoUrl.trim();
+    if (auto.isNotEmpty) return [auto];
+    return const [];
+  }
+
+  bool get isAutoPhoto => userPhotos.isEmpty && autoPhotoUrl.trim().isNotEmpty;
 
   bool get hasMainPhoto => allPhotos.isNotEmpty;
 
@@ -257,6 +270,7 @@ class CarModel {
           ? mainPhoto
           : (photosList.isNotEmpty ? photosList.first : ''),
       photos: photosList,
+      autoPhotoUrl: (map['autoPhotoUrl'] ?? '').toString().trim(),
       notes: (map['notes'] ?? '').toString(),
       isManuallyEdited: map['isManuallyEdited'] == true,
       source: (map['source'] ?? 'app').toString(),
@@ -289,8 +303,9 @@ class CarModel {
           'canMinus': canMinus.toMap(),
         },
         'side': side.toMap(),
-        'photoUrl': mainPhotoUrl,
-        'photos': allPhotos,
+        'photoUrl': userPhotos.isNotEmpty ? userPhotos.first : '',
+        'photos': userPhotos,
+        'autoPhotoUrl': autoPhotoUrl.trim(),
         'notes': notes,
         'isManuallyEdited': isManuallyEdited,
         'source': source,
@@ -322,8 +337,9 @@ class CarModel {
           'canMinus': canMinus.toMap(),
         },
         'side': side.toMap(),
-        'photoUrl': mainPhotoUrl,
-        'photos': allPhotos,
+        'photoUrl': userPhotos.isNotEmpty ? userPhotos.first : '',
+        'photos': userPhotos,
+        'autoPhotoUrl': autoPhotoUrl.trim(),
         'notes': notes,
         'isManuallyEdited': isManuallyEdited,
         'source': source,

@@ -5,6 +5,63 @@ import { parseSheetRows } from './parser.mjs';
 const DEFAULT_SHEET_ID = '1jLMBTDSfWqem3b1jXc0EQZnjwGkroBJp9j3HPztCTNc';
 const COLLECTION_NAME = 'car_models';
 const LOGS_COLLECTION = 'sync_logs';
+const MAX_AUTO_PHOTO_LOOKUPS_PER_RUN = 40;
+
+async function queryWikipediaThumb(lang, searchQuery) {
+  const url =
+    `https://${lang}.wikipedia.org/w/api.php?action=query` +
+    `&generator=search&gsrsearch=${encodeURIComponent(searchQuery)}&gsrlimit=2` +
+    `&prop=pageimages&pithumbsize=800&format=json&origin=*`;
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4000);
+    const res = await fetch(url, {
+      signal: controller.signal,
+      headers: { 'User-Agent': 'InfoWireSync/1.0 (https://github.com/f4est/InfoWire)' },
+    });
+    clearTimeout(timer);
+    if (!res.ok) return '';
+    const json = await res.json();
+    const pages = json?.query?.pages ? Object.values(json.query.pages) : [];
+    pages.sort((a, b) => (a.index ?? 99) - (b.index ?? 99));
+    for (const p of pages) {
+      const src = p?.thumbnail?.source || '';
+      if (
+        src &&
+        /\.(jpe?g|png|webp)(\?|$)/i.test(src) &&
+        !/flag|logo|icon|map|coat_of_arms/i.test(src)
+      ) {
+        return src;
+      }
+    }
+  } catch {
+    // Best-effort auto-photo lookup; ignore network timeouts
+  }
+  return '';
+}
+
+async function resolveAutoCarPhoto(brand, model, year, cache) {
+  const b = (brand || '').trim();
+  const m = (model || '').trim();
+  if (!b || !m) return '';
+  const yearMatch = (year || '').match(/(19|20)\d{2}/);
+  const y = yearMatch ? yearMatch[0] : '';
+  const cacheKey = `${b.toLowerCase()}|${m.toLowerCase()}|${y}`;
+  if (cache.has(cacheKey)) return cache.get(cacheKey);
+
+  let url = '';
+  if (y) {
+    url = await queryWikipediaThumb('en', `${b} ${m} ${y} car`);
+  }
+  if (!url) {
+    url = await queryWikipediaThumb('en', `${b} ${m}`);
+  }
+  if (!url) {
+    url = await queryWikipediaThumb('ru', `${b} ${m}`);
+  }
+  cache.set(cacheKey, url);
+  return url;
+}
 
 function parseJsonEnv(name) {
   const raw = process.env[name];
@@ -88,6 +145,8 @@ async function main() {
       dedupedMap.set(rec.docId, rec);
     }
     const uniqueRecords = Array.from(dedupedMap.values());
+    const autoPhotoCache = new Map();
+    let autoPhotoLookups = 0;
 
     // Process in chunks of 400 (Firestore batch limit is 500)
     const CHUNK_SIZE = 400;
@@ -98,30 +157,49 @@ async function main() {
 
       const batch = db.batch();
 
-      chunk.forEach((rec, idx) => {
+      for (let idx = 0; idx < chunk.length; idx++) {
+        const rec = chunk[idx];
         const snap = existingSnaps[idx];
         const existingData = snap.exists ? snap.data() : null;
         const ref = docRefs[idx];
 
+        const hasUserPhoto =
+          Boolean(existingData?.photoUrl) ||
+          (Array.isArray(existingData?.photos) && existingData.photos.length > 0);
+        let autoPhotoUrl = existingData?.autoPhotoUrl || '';
+        if (
+          !hasUserPhoto &&
+          !autoPhotoUrl &&
+          autoPhotoLookups < MAX_AUTO_PHOTO_LOOKUPS_PER_RUN
+        ) {
+          autoPhotoLookups++;
+          autoPhotoUrl = await resolveAutoCarPhoto(
+            rec.brand,
+            rec.model,
+            rec.year,
+            autoPhotoCache
+          );
+        }
+
         // Never overwrite photoUrl, notes, or manual edits
         if (existingData?.isManuallyEdited === true) {
           preservedManualCount++;
-          batch.set(
-            ref,
-            {
-              sheetSnapshot: {
-                brand: rec.brand,
-                model: rec.model,
-                year: rec.year,
-                wires: rec.wires,
-                side: rec.side,
-                syncedAtIso: nowIso,
-              },
-              lastSheetSyncAt: nowTs,
+          const manualPatch = {
+            sheetSnapshot: {
+              brand: rec.brand,
+              model: rec.model,
+              year: rec.year,
+              wires: rec.wires,
+              side: rec.side,
+              syncedAtIso: nowIso,
             },
-            { merge: true }
-          );
-          return;
+            lastSheetSyncAt: nowTs,
+          };
+          if (autoPhotoUrl && !existingData?.autoPhotoUrl) {
+            manualPatch.autoPhotoUrl = autoPhotoUrl;
+          }
+          batch.set(ref, manualPatch, { merge: true });
+          continue;
         }
 
         // Preserve per-wire photoUrl if previously uploaded in the app
@@ -150,6 +228,10 @@ async function main() {
           updatedAt: nowTs,
         };
 
+        if (autoPhotoUrl) {
+          payload.autoPhotoUrl = autoPhotoUrl;
+        }
+
         if (!snap.exists) {
           payload.createdAt = nowTs;
           payload.photoUrl = '';
@@ -160,7 +242,7 @@ async function main() {
 
         batch.set(ref, payload, { merge: true });
         upsertedCount++;
-      });
+      }
 
       await batch.commit();
     }

@@ -20,6 +20,7 @@ class BrandModelPickerScreen extends StatefulWidget {
 
 class BrandModelPickerScreenState extends State<BrandModelPickerScreen> {
   final TextEditingController _queryCtrl = TextEditingController();
+  final ScrollController _gridScrollCtrl = ScrollController();
   final _picker = ImagePicker();
   final _cloudinary = CloudinaryService();
 
@@ -44,6 +45,7 @@ class BrandModelPickerScreenState extends State<BrandModelPickerScreen> {
   @override
   void dispose() {
     _queryCtrl.dispose();
+    _gridScrollCtrl.dispose();
     super.dispose();
   }
 
@@ -309,6 +311,16 @@ class BrandModelPickerScreenState extends State<BrandModelPickerScreen> {
         .take(6)
         .toList();
 
+    // Build sorted unique initial letters for A-Z quick jump
+    final letterIndexMap = <String, int>{};
+    for (int i = 0; i < brands.length; i++) {
+      final b = brands[i].trim();
+      if (b.isEmpty) continue;
+      final letter = b[0].toUpperCase();
+      letterIndexMap.putIfAbsent(letter, () => i);
+    }
+    final letters = letterIndexMap.keys.toList();
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -353,73 +365,175 @@ class BrandModelPickerScreenState extends State<BrandModelPickerScreen> {
           const SizedBox(height: 6),
         ],
         Expanded(
-          child: GridView.builder(
-            padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2,
-        mainAxisSpacing: 8,
-        crossAxisSpacing: 8,
-        childAspectRatio: 2.5,
-      ),
-      itemCount: brands.length,
-      itemBuilder: (context, index) {
-        final brand = brands[index];
-        final count = counts[brand] ?? 0;
-        final logoUrl = state.resolveBrandLogo(brand);
-        return Container(
-          decoration: BoxDecoration(
-            color: colors.surfaceContainerLow,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: isDark
-                  ? Colors.white.withValues(alpha: 0.06)
-                  : colors.outlineVariant.withValues(alpha: 0.35),
-            ),
-            boxShadow: isDark
-                ? null
-                : [
-                    BoxShadow(
-                      color: const Color(0xFF0F172A).withValues(alpha: 0.04),
-                      blurRadius: 8,
-                      offset: const Offset(0, 2),
-                    ),
-                  ],
-          ),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            borderRadius: BorderRadius.circular(14),
-            onTap: () => setState(() => _selectedBrand = brand),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              child: Row(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final showIndexBar = letters.length > 5;
+              final barWidth = showIndexBar ? 26.0 : 0.0;
+              final gridWidth =
+                  (constraints.maxWidth - barWidth - 20).clamp(120.0, 2000.0);
+              final itemWidth = (gridWidth - 8) / 2;
+              final itemHeight = itemWidth / 2.5;
+              final rowHeight = itemHeight + 8;
+
+              return Row(
                 children: [
-                  BrandLogoAvatar(brand: brand, logoUrl: logoUrl, size: 36),
-                  const SizedBox(width: 10),
                   Expanded(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          brand,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontWeight: FontWeight.w600),
-                        ),
-                        Text(
-                          '$count мод.',
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                      ],
+                    child: GridView.builder(
+                      controller: _gridScrollCtrl,
+                      padding: EdgeInsets.fromLTRB(
+                        12,
+                        4,
+                        showIndexBar ? 4 : 12,
+                        16,
+                      ),
+                      gridDelegate:
+                          const SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: 2,
+                        mainAxisSpacing: 8,
+                        crossAxisSpacing: 8,
+                        childAspectRatio: 2.5,
+                      ),
+                      itemCount: brands.length,
+                      itemBuilder: (context, index) {
+                        final brand = brands[index];
+                        final count = counts[brand] ?? 0;
+                        final logoUrl = state.resolveBrandLogo(brand);
+                        return Container(
+                          decoration: BoxDecoration(
+                            color: colors.surfaceContainerLow,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: isDark
+                                  ? Colors.white.withValues(alpha: 0.06)
+                                  : colors.outlineVariant
+                                      .withValues(alpha: 0.35),
+                            ),
+                            boxShadow: isDark
+                                ? null
+                                : [
+                                    BoxShadow(
+                                      color: const Color(0xFF0F172A)
+                                          .withValues(alpha: 0.04),
+                                      blurRadius: 8,
+                                      offset: const Offset(0, 2),
+                                    ),
+                                  ],
+                          ),
+                          clipBehavior: Clip.antiAlias,
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(14),
+                            onTap: () => setState(() => _selectedBrand = brand),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 8,
+                              ),
+                              child: Row(
+                                children: [
+                                  BrandLogoAvatar(
+                                    brand: brand,
+                                    logoUrl: logoUrl,
+                                    size: 36,
+                                  ),
+                                  const SizedBox(width: 10),
+                                  Expanded(
+                                    child: Column(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          brand,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w600,
+                                          ),
+                                        ),
+                                        Text(
+                                          '$count мод.',
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .bodySmall,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        );
+                      },
                     ),
                   ),
+                  if (showIndexBar)
+                    Container(
+                      width: 24,
+                      margin:
+                          const EdgeInsets.only(right: 4, top: 4, bottom: 16),
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      decoration: BoxDecoration(
+                        color: colors.surfaceContainerHighest
+                            .withValues(alpha: 0.55),
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                      child: LayoutBuilder(
+                        builder: (_, barConstraints) {
+                          return SingleChildScrollView(
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(
+                                minHeight: barConstraints.maxHeight,
+                              ),
+                              child: Column(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceEvenly,
+                                children: letters.map((letter) {
+                                  return GestureDetector(
+                                    behavior: HitTestBehavior.opaque,
+                                    onTap: () {
+                                      final brandIdx =
+                                          letterIndexMap[letter] ?? 0;
+                                      final row = brandIdx ~/ 2;
+                                      final target = (row * rowHeight).clamp(
+                                        0.0,
+                                        _gridScrollCtrl
+                                            .position.maxScrollExtent,
+                                      );
+                                      _gridScrollCtrl.animateTo(
+                                        target,
+                                        duration:
+                                            const Duration(milliseconds: 220),
+                                        curve: Curves.easeOutCubic,
+                                      );
+                                    },
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 1.5,
+                                        horizontal: 4,
+                                      ),
+                                      child: Text(
+                                        letter,
+                                        style: TextStyle(
+                                          fontSize: 10.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: colors.primary,
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                }).toList(),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
                 ],
-              ),
-            ),
+              );
+            },
           ),
-        );
-      },
-        ),
         ),
       ],
     );

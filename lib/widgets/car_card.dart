@@ -93,6 +93,7 @@ class CarCard extends StatelessWidget {
                             tag: 'car-photo-${car.docId}',
                             child: CachedNetworkImage(
                               imageUrl: car.mainPhotoUrl,
+                              memCacheWidth: 900,
                               fit: BoxFit.cover,
                               placeholder: (_, _) => Container(
                                 color: colors.surfaceContainerHighest,
@@ -135,6 +136,13 @@ class CarCard extends StatelessWidget {
                     child: Row(
                       children: [
                         if (car.hasCanData) _OverlayPill(label: 'CAN', color: colors.primary),
+                        if (car.isAutoPhoto) ...[
+                          if (car.hasCanData) const SizedBox(width: 6),
+                          _OverlayPill(
+                            label: 'Автофото',
+                            color: Colors.black.withValues(alpha: 0.65),
+                          ),
+                        ],
                         if (car.allPhotos.length > 1) ...[
                           if (car.hasCanData) const SizedBox(width: 6),
                           _OverlayPill(
@@ -562,6 +570,7 @@ class _CarThumbnail extends StatelessWidget {
             imageUrl: photoUrl,
             width: size,
             height: size,
+            memCacheWidth: (size * 2.5).round(),
             fit: BoxFit.cover,
             placeholder: (_, _) => Container(
               width: size,

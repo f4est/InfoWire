@@ -36,11 +36,29 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
   @override
   void initState() {
     super.initState();
+    _lastKnownPendingCount = widget.appState.pendingCount;
+    widget.appState.addListener(_onAppStateChanged);
     _loadAll();
   }
 
-  Future<void> _loadAll() async {
-    setState(() => _loading = true);
+  int _lastKnownPendingCount = -1;
+
+  void _onAppStateChanged() {
+    if (!mounted) return;
+    if (widget.appState.pendingCount != _lastKnownPendingCount) {
+      _lastKnownPendingCount = widget.appState.pendingCount;
+      _loadAll(silent: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.appState.removeListener(_onAppStateChanged);
+    super.dispose();
+  }
+
+  Future<void> _loadAll({bool silent = false}) async {
+    if (!silent) setState(() => _loading = true);
     try {
       final auth = widget.appState.authService;
       final results = await Future.wait([
