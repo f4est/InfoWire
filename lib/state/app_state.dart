@@ -133,43 +133,49 @@ class AppState extends ChangeNotifier {
       brandLogoService.resolveLogoUrl(brand, _brandLogos);
 
   Future<void> init() async {
-    final savedTheme = await cacheService.getThemeModeName();
-    _themeMode = switch (savedTheme) {
-      'light' => ThemeMode.light,
-      'dark' => ThemeMode.dark,
-      _ => ThemeMode.system,
-    };
-    _languageCode = await cacheService.getLanguageCode();
-    _compactMode = await cacheService.getCompactMode();
-    _autoSyncOnResume = await cacheService.getAutoSyncOnResume();
-    _watermarkEnabled = await cacheService.getWatermarkEnabled();
+    try {
+      final savedTheme = await cacheService.getThemeModeName();
+      _themeMode = switch (savedTheme) {
+        'light' => ThemeMode.light,
+        'dark' => ThemeMode.dark,
+        _ => ThemeMode.system,
+      };
+      _languageCode = await cacheService.getLanguageCode();
+      _compactMode = await cacheService.getCompactMode();
+      _autoSyncOnResume = await cacheService.getAutoSyncOnResume();
+      _watermarkEnabled = await cacheService.getWatermarkEnabled();
 
-    _allModels = await cacheService.loadCachedModels();
-    _trackerGuides = await cacheService.loadCachedTrackers();
-    _brandLogos = await brandLogoService.loadCachedLogos();
-    _lastSyncMillis = await cacheService.getLastSyncMillis();
-    _rebuildDerivedState();
-    _isInitialLoading = false;
-    notifyListeners();
+      _allModels = await cacheService.loadCachedModels();
+      _trackerGuides = await cacheService.loadCachedTrackers();
+      _brandLogos = await brandLogoService.loadCachedLogos();
+      _lastSyncMillis = await cacheService.getLastSyncMillis();
+      _rebuildDerivedState();
+      _isInitialLoading = false;
+      notifyListeners();
 
-    final fbOk = await syncService.initFirebase();
-    final savedLogin = await authService.getSavedLogin();
-    if (savedLogin.isNotEmpty) {
-      if (fbOk) {
-        final session = await authService.refreshSession(savedLogin);
-        _currentUser = session.user;
-        _isOffline = session.isOffline;
-        if (_currentUser == null && !session.isOffline) {
-          await authService.clearSessionLogin();
+      final fbOk = await syncService.initFirebase();
+      final savedLogin = await authService.getSavedLogin();
+      if (savedLogin.isNotEmpty) {
+        if (fbOk) {
+          final session = await authService.refreshSession(savedLogin);
+          _currentUser = session.user;
+          _isOffline = session.isOffline;
+          if (_currentUser == null && !session.isOffline) {
+            await authService.clearSessionLogin();
+          }
+        } else {
+          _currentUser = await authService.loadCachedUser();
+          _isOffline = true;
         }
-      } else {
-        _currentUser = await authService.loadCachedUser();
-        _isOffline = true;
       }
+      await authService.applyScreenProtection(isScreenProtected);
+    } catch (_) {
+      // Never crash or hang on startup errors
+    } finally {
+      _isInitialLoading = false;
+      _isAuthChecking = false;
+      notifyListeners();
     }
-    _isAuthChecking = false;
-    await authService.applyScreenProtection(isScreenProtected);
-    notifyListeners();
 
     if (_currentUser != null && !_isOffline) {
       await syncNow(silent: true);

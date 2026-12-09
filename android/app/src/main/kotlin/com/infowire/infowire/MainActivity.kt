@@ -47,12 +47,18 @@ class MainActivity : FlutterActivity() {
         if (enabled) {
             window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                window.setHideOverlayWindows(true)
+                try {
+                    window.setHideOverlayWindows(true)
+                } catch (_: Throwable) {
+                }
             }
         } else {
             window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                window.setHideOverlayWindows(false)
+                try {
+                    window.setHideOverlayWindows(false)
+                } catch (_: Throwable) {
+                }
             }
         }
     }
