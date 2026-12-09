@@ -377,6 +377,14 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                         () => perms = perms.copyWith(canManageUsers: v),
                       ),
                     ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Копирование текста и инструкций'),
+                      value: perms.canCopyData,
+                      onChanged: (v) => setSheetState(
+                        () => perms = perms.copyWith(canCopyData: v),
+                      ),
+                    ),
                     const SizedBox(height: 12),
                     TextButton.icon(
                       style: TextButton.styleFrom(foregroundColor: Colors.red),

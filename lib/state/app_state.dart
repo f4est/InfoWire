@@ -25,6 +25,10 @@ class AppState extends ChangeNotifier {
   bool _isAuthChecking = true;
   int _pendingCount = 0;
 
+  // Anti-scraping sliding window (5 minutes)
+  final List<int> _recentCardViews = [];
+  int _lastScrapingAlertMillis = 0;
+
   List<CarModel> _allModels = [];
   List<CarModel> _filteredModels = [];
   List<TrackerGuide> _trackerGuides = [];
@@ -289,6 +293,26 @@ class AppState extends ChangeNotifier {
       );
     }
     return err;
+  }
+
+  void recordCardView(String title) {
+    final user = _currentUser;
+    if (user == null || user.isAdminOrAbove) return;
+
+    final now = DateTime.now().millisecondsSinceEpoch;
+    const windowMs = 5 * 60 * 1000;
+    _recentCardViews.add(now);
+    _recentCardViews.removeWhere((t) => now - t > windowMs);
+
+    if (_recentCardViews.length >= 40 &&
+        now - _lastScrapingAlertMillis > windowMs) {
+      _lastScrapingAlertMillis = now;
+      authService.logAudit(
+        actorLogin: user.login,
+        action: 'Подозрительная активность (анти-парсинг)',
+        target: 'Открыто ${_recentCardViews.length} карточек за 5 мин (последняя: $title)',
+      );
+    }
   }
 
   Future<String?> saveTrackerGuide(TrackerGuide guide) async {

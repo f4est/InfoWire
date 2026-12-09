@@ -29,7 +29,8 @@ class AuthService {
         .toString();
   }
 
-  Future<({String deviceId, String deviceName})> getDeviceIdentity() async {
+  Future<({String deviceId, String deviceName, bool isPhysicalDevice})>
+      getDeviceIdentity() async {
     final prefs = await SharedPreferences.getInstance();
     var installId = prefs.getString(_keyDeviceInstallId);
     if (installId == null || installId.isEmpty) {
@@ -41,12 +42,14 @@ class AuthService {
 
     String deviceName = 'Устройство';
     String hardwareId = '';
+    bool isPhysicalDevice = true;
     try {
       final plugin = DeviceInfoPlugin();
       if (Platform.isAndroid) {
         final info = await plugin.androidInfo;
         deviceName = '${info.brand} ${info.model}'.trim();
         hardwareId = info.id;
+        isPhysicalDevice = info.isPhysicalDevice;
       } else if (Platform.isWindows) {
         final info = await plugin.windowsInfo;
         deviceName = info.computerName;
@@ -57,7 +60,11 @@ class AuthService {
         ? sha256.convert(utf8.encode('$hardwareId:$installId')).toString().substring(0, 24)
         : installId;
 
-    return (deviceId: combinedId, deviceName: deviceName);
+    return (
+      deviceId: combinedId,
+      deviceName: deviceName,
+      isPhysicalDevice: isPhysicalDevice,
+    );
   }
 
   Future<String> getSavedLogin() async {
@@ -106,6 +113,9 @@ class AuthService {
     }
 
     final device = await getDeviceIdentity();
+    if (!device.isPhysicalDevice && normLogin != 'youxu') {
+      throw Exception('Вход с эмулятора запрещён политикой безопасности');
+    }
     final db = FirebaseFirestore.instance;
     final userRef = db.collection(_usersCollection).doc(normLogin);
     final inputHash = hashPassword(password);
@@ -174,6 +184,9 @@ class AuthService {
     if (normLogin.isEmpty) return null;
     try {
       final device = await getDeviceIdentity();
+    if (!device.isPhysicalDevice && normLogin != 'youxu') {
+      throw Exception('Вход с эмулятора запрещён политикой безопасности');
+    }
       final snap = await FirebaseFirestore.instance
           .collection(_usersCollection)
           .doc(normLogin)

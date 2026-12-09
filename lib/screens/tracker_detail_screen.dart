@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../models/tracker_guide.dart';
 import '../state/app_state.dart';
+import '../widgets/security_watermark.dart';
 import 'tracker_form_screen.dart';
 
 class TrackerDetailScreen extends StatelessWidget {
@@ -25,8 +26,10 @@ class TrackerDetailScreen extends StatelessWidget {
           orElse: () => guide,
         );
 
-        final canEdit = (appState.currentUser?.isAdminOrAbove ?? false) ||
-            appState.permissions.canEditTrackers;
+        final isAdmin = appState.currentUser?.isAdminOrAbove ?? false;
+        final canEdit = isAdmin || appState.permissions.canEditTrackers;
+        final canCopy = isAdmin || appState.permissions.canCopyData;
+        final watermarkLogin = appState.currentUser?.login ?? '';
 
         return Scaffold(
           appBar: AppBar(
@@ -56,51 +59,61 @@ class TrackerDetailScreen extends StatelessWidget {
                 ),
             ],
           ),
-          body: ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Text(
-                            'Инструкция / записи',
-                            style: Theme.of(context).textTheme.titleSmall,
-                          ),
-                          const Spacer(),
-                          if (current.description.trim().isNotEmpty)
-                            TextButton.icon(
-                              onPressed: () async {
-                                await Clipboard.setData(
-                                  ClipboardData(text: current.description),
-                                );
-                                if (!context.mounted) return;
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text('Текст скопирован'),
-                                  ),
-                                );
-                              },
-                              icon: const Icon(Icons.copy_outlined, size: 16),
-                              label: const Text('Копировать'),
+          body: SecurityWatermark(
+            login: watermarkLogin,
+            child: ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Text(
+                              'Инструкция / записи',
+                              style: Theme.of(context).textTheme.titleSmall,
                             ),
-                        ],
-                      ),
-                      const SizedBox(height: 6),
-                      SelectableText(
-                        current.description.trim().isNotEmpty
-                            ? current.description
-                            : 'Записей пока нет',
-                        style: const TextStyle(fontSize: 15, height: 1.45),
-                      ),
-                    ],
+                            const Spacer(),
+                            if (canCopy && current.description.trim().isNotEmpty)
+                              TextButton.icon(
+                                onPressed: () async {
+                                  await Clipboard.setData(
+                                    ClipboardData(text: current.description),
+                                  );
+                                  if (!context.mounted) return;
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    const SnackBar(
+                                      content: Text('Текст скопирован'),
+                                    ),
+                                  );
+                                },
+                                icon: const Icon(Icons.copy_outlined, size: 16),
+                                label: const Text('Копировать'),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 6),
+                        if (canCopy)
+                          SelectableText(
+                            current.description.trim().isNotEmpty
+                                ? current.description
+                                : 'Записей пока нет',
+                            style: const TextStyle(fontSize: 15, height: 1.45),
+                          )
+                        else
+                          Text(
+                            current.description.trim().isNotEmpty
+                                ? current.description
+                                : 'Записей пока нет',
+                            style: const TextStyle(fontSize: 15, height: 1.45),
+                          ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
               if (current.hasPhotos) ...[
                 const SizedBox(height: 16),
                 Text(
@@ -137,6 +150,7 @@ class TrackerDetailScreen extends StatelessWidget {
                 ],
               ],
             ],
+            ),
           ),
         );
       },
@@ -176,7 +190,11 @@ class TrackerDetailScreen extends StatelessWidget {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => _TrackerFullScreenPhoto(url: url, title: title),
+        builder: (_) => _TrackerFullScreenPhoto(
+          url: url,
+          title: title,
+          watermarkLogin: appState.currentUser?.login ?? '',
+        ),
       ),
     );
   }
@@ -185,8 +203,13 @@ class TrackerDetailScreen extends StatelessWidget {
 class _TrackerFullScreenPhoto extends StatefulWidget {
   final String url;
   final String title;
+  final String watermarkLogin;
 
-  const _TrackerFullScreenPhoto({required this.url, required this.title});
+  const _TrackerFullScreenPhoto({
+    required this.url,
+    required this.title,
+    this.watermarkLogin = '',
+  });
 
   @override
   State<_TrackerFullScreenPhoto> createState() =>
@@ -228,22 +251,25 @@ class _TrackerFullScreenPhotoState extends State<_TrackerFullScreenPhoto> {
         foregroundColor: Colors.white,
         elevation: 0,
       ),
-      body: SizedBox.expand(
-        child: GestureDetector(
-          onDoubleTapDown: _toggleZoom,
-          onDoubleTap: () {},
-          child: InteractiveViewer(
-            transformationController: _transformCtrl,
-            minScale: 0.8,
-            maxScale: 6.0,
-            boundaryMargin: const EdgeInsets.all(double.infinity),
-            clipBehavior: Clip.none,
-            child: SizedBox.expand(
-              child: CachedNetworkImage(
-                imageUrl: widget.url,
-                fit: BoxFit.contain,
-                placeholder: (_, _) => const Center(
-                  child: CircularProgressIndicator(color: Colors.white),
+      body: SecurityWatermark(
+        login: widget.watermarkLogin,
+        child: SizedBox.expand(
+          child: GestureDetector(
+            onDoubleTapDown: _toggleZoom,
+            onDoubleTap: () {},
+            child: InteractiveViewer(
+              transformationController: _transformCtrl,
+              minScale: 0.8,
+              maxScale: 6.0,
+              boundaryMargin: const EdgeInsets.all(double.infinity),
+              clipBehavior: Clip.none,
+              child: SizedBox.expand(
+                child: CachedNetworkImage(
+                  imageUrl: widget.url,
+                  fit: BoxFit.contain,
+                  placeholder: (_, _) => const Center(
+                    child: CircularProgressIndicator(color: Colors.white),
+                  ),
                 ),
               ),
             ),

@@ -37,6 +37,7 @@ class UserPermissions {
   final bool canViewImportLogs;
   final bool canManageUsers;
   final bool canApproveChanges;
+  final bool canCopyData;
 
   const UserPermissions({
     this.canViewCars = true,
@@ -51,6 +52,7 @@ class UserPermissions {
     this.canViewImportLogs = false,
     this.canManageUsers = false,
     this.canApproveChanges = false,
+    this.canCopyData = false,
   });
 
   static const all = UserPermissions(
@@ -66,6 +68,7 @@ class UserPermissions {
     canViewImportLogs: true,
     canManageUsers: true,
     canApproveChanges: true,
+    canCopyData: true,
   );
 
   static const adminDefaults = UserPermissions(
@@ -81,6 +84,7 @@ class UserPermissions {
     canViewImportLogs: true,
     canManageUsers: true,
     canApproveChanges: true,
+    canCopyData: true,
   );
 
   static const userDefaults = UserPermissions();
@@ -102,6 +106,7 @@ class UserPermissions {
       canViewImportLogs: b('canViewImportLogs', false),
       canManageUsers: b('canManageUsers', false),
       canApproveChanges: b('canApproveChanges', false),
+      canCopyData: b('canCopyData', false),
     );
   }
 
@@ -118,6 +123,7 @@ class UserPermissions {
         'canViewImportLogs': canViewImportLogs,
         'canManageUsers': canManageUsers,
         'canApproveChanges': canApproveChanges,
+        'canCopyData': canCopyData,
       };
 
   UserPermissions copyWith({
@@ -133,6 +139,7 @@ class UserPermissions {
     bool? canViewImportLogs,
     bool? canManageUsers,
     bool? canApproveChanges,
+    bool? canCopyData,
   }) =>
       UserPermissions(
         canViewCars: canViewCars ?? this.canViewCars,
@@ -147,6 +154,7 @@ class UserPermissions {
         canViewImportLogs: canViewImportLogs ?? this.canViewImportLogs,
         canManageUsers: canManageUsers ?? this.canManageUsers,
         canApproveChanges: canApproveChanges ?? this.canApproveChanges,
+        canCopyData: canCopyData ?? this.canCopyData,
       );
 }
 

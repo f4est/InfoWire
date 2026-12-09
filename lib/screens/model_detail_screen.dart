@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../models/car_model.dart';
 import '../state/app_state.dart';
 import '../utils/wire_colors.dart';
+import '../widgets/security_watermark.dart';
 import '../widgets/wire_capsule.dart';
 import 'model_form_screen.dart';
 
@@ -25,6 +26,14 @@ class ModelDetailScreen extends StatefulWidget {
 class _ModelDetailScreenState extends State<ModelDetailScreen> {
   // 0 = Основные провода, 1 = Подключение CAN
   int _wireTabIndex = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!widget.readOnlyPreview) {
+      widget.appState.recordCardView(widget.car.displayTitle);
+    }
+  }
 
   void _switchWireTab(int nextIndex) {
     if (nextIndex == _wireTabIndex || nextIndex < 0 || nextIndex > 1) return;
@@ -78,8 +87,10 @@ class _ModelDetailScreenState extends State<ModelDetailScreen> {
                 ),
             ],
           ),
-          body: ListView(
-            padding: const EdgeInsets.all(16),
+          body: SecurityWatermark(
+            login: user?.login ?? '',
+            child: ListView(
+              padding: const EdgeInsets.all(16),
             children: [
               if (current.side.isNotEmpty) ...[
                 Card(
@@ -336,6 +347,7 @@ class _ModelDetailScreenState extends State<ModelDetailScreen> {
               ],
             ],
           ),
+          ),
         );
       },
     );
@@ -381,7 +393,11 @@ class _ModelDetailScreenState extends State<ModelDetailScreen> {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (_) => _FullScreenPhotoViewer(url: url, title: title),
+        builder: (_) => _FullScreenPhotoViewer(
+          url: url,
+          title: title,
+          watermarkLogin: widget.appState.currentUser?.login ?? '',
+        ),
       ),
     );
   }
@@ -513,8 +529,13 @@ class _SwitcherPill extends StatelessWidget {
 class _FullScreenPhotoViewer extends StatefulWidget {
   final String url;
   final String? title;
+  final String watermarkLogin;
 
-  const _FullScreenPhotoViewer({required this.url, this.title});
+  const _FullScreenPhotoViewer({
+    required this.url,
+    this.title,
+    this.watermarkLogin = '',
+  });
 
   @override
   State<_FullScreenPhotoViewer> createState() => _FullScreenPhotoViewerState();
@@ -557,22 +578,25 @@ class _FullScreenPhotoViewerState extends State<_FullScreenPhotoViewer> {
         foregroundColor: Colors.white,
         elevation: 0,
       ),
-      body: SizedBox.expand(
-        child: GestureDetector(
-          onDoubleTapDown: _toggleZoom,
-          onDoubleTap: () {},
-          child: InteractiveViewer(
-            transformationController: _transformCtrl,
-            minScale: 0.8,
-            maxScale: 6.0,
-            boundaryMargin: const EdgeInsets.all(double.infinity),
-            clipBehavior: Clip.none,
-            child: SizedBox.expand(
-              child: CachedNetworkImage(
-                imageUrl: widget.url,
-                fit: BoxFit.contain,
-                placeholder: (_, _) => const Center(
-                  child: CircularProgressIndicator(color: Colors.white),
+      body: SecurityWatermark(
+        login: widget.watermarkLogin,
+        child: SizedBox.expand(
+          child: GestureDetector(
+            onDoubleTapDown: _toggleZoom,
+            onDoubleTap: () {},
+            child: InteractiveViewer(
+              transformationController: _transformCtrl,
+              minScale: 0.8,
+              maxScale: 6.0,
+              boundaryMargin: const EdgeInsets.all(double.infinity),
+              clipBehavior: Clip.none,
+              child: SizedBox.expand(
+                child: CachedNetworkImage(
+                  imageUrl: widget.url,
+                  fit: BoxFit.contain,
+                  placeholder: (_, _) => const Center(
+                    child: CircularProgressIndicator(color: Colors.white),
+                  ),
                 ),
               ),
             ),
