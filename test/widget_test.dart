@@ -231,4 +231,40 @@ void main() {
     expect(restrictedUser.isDeviceAllowed('dev_1'), isTrue);
     expect(restrictedUser.isDeviceAllowed('dev_2'), isFalse);
   });
+
+  test('CarModel.allCloudinaryUrls diffs newly added photos for rejected cleanup', () {
+    final existing = CarModel.fromMap({
+      'brand': 'Kia',
+      'model': 'Rio',
+      'photos': ['https://res.cloudinary.com/ugo29luh/image/upload/v1/old.webp'],
+      'wires': {
+        'starter': {
+          'raw': 'красный',
+          'photoUrl': 'https://res.cloudinary.com/ugo29luh/image/upload/v1/wire_old.webp',
+        },
+      },
+    });
+    final proposed = CarModel.fromMap({
+      'brand': 'Kia',
+      'model': 'Rio',
+      'photos': [
+        'https://res.cloudinary.com/ugo29luh/image/upload/v1/old.webp',
+        'https://res.cloudinary.com/ugo29luh/image/upload/v1/new_car.webp',
+      ],
+      'wires': {
+        'starter': {
+          'raw': 'красный',
+          'photoUrl': 'https://res.cloudinary.com/ugo29luh/image/upload/v1/wire_new.webp',
+        },
+      },
+    });
+
+    final toDelete = proposed.allCloudinaryUrls().difference(
+          existing.allCloudinaryUrls(),
+        );
+    expect(toDelete, {
+      'https://res.cloudinary.com/ugo29luh/image/upload/v1/new_car.webp',
+      'https://res.cloudinary.com/ugo29luh/image/upload/v1/wire_new.webp',
+    });
+  });
 }

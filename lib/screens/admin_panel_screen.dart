@@ -1067,6 +1067,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                                                 .rejectPendingChange(
                                               change: req,
                                               adminLogin: actor?.login ?? '',
+                                              existingCar: existing,
                                             );
                                             await _loadAll();
                                           },

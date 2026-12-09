@@ -158,6 +158,35 @@ class CarModel {
 
   bool get isAutoPhoto => userPhotos.isEmpty && autoPhotoUrl.trim().isNotEmpty;
 
+  /// Returns all Cloudinary URLs currently referenced by this model (car + wire photos).
+  Set<String> allCloudinaryUrls() {
+    final urls = <String>{};
+    void addIfCloudinary(String url) {
+      final trimmed = url.trim();
+      if (trimmed.contains('res.cloudinary.com')) {
+        urls.add(trimmed);
+      }
+    }
+
+    for (final p in userPhotos) {
+      addIfCloudinary(p);
+    }
+    for (final w in [
+      starter,
+      fuelPump,
+      ignition,
+      plus,
+      minus,
+      canH,
+      canL,
+      canPlus,
+      canMinus,
+    ]) {
+      addIfCloudinary(w.photoUrl);
+    }
+    return urls;
+  }
+
   bool get hasMainPhoto => allPhotos.isNotEmpty;
 
   String get mainPhotoUrl => allPhotos.isNotEmpty ? allPhotos.first : '';

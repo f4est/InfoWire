@@ -3,6 +3,7 @@ import path from 'node:path';
 import admin from 'firebase-admin';
 import { google } from 'googleapis';
 import sharp from 'sharp';
+import { processMediaCleanupQueue } from './cloudinary_cleanup.mjs';
 import { parseSheetRows } from './parser.mjs';
 
 const DEFAULT_SHEET_ID = '1jLMBTDSfWqem3b1jXc0EQZnjwGkroBJp9j3HPztCTNc';
@@ -327,6 +328,8 @@ async function main() {
     console.log(
       `Sync complete in ${durationMs}ms: ${upsertedCount} upserted, ${preservedManualCount} manual preserved.`
     );
+
+    await processMediaCleanupQueue(db);
   } catch (err) {
     const durationMs = Date.now() - startedAt;
     console.error('Sync failed:', err);

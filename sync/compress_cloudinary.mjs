@@ -1,49 +1,18 @@
-import crypto from 'node:crypto';
 import admin from 'firebase-admin';
 import sharp from 'sharp';
+import {
+  DEFAULT_CLOUD_NAME,
+  destroyCloudinaryAsset,
+  extractCloudinaryPublicId,
+  processMediaCleanupQueue,
+} from './cloudinary_cleanup.mjs';
 
-const DEFAULT_CLOUD_NAME = 'ugo29luh';
 const DEFAULT_UPLOAD_PRESET = 'infowire_unsigned';
 
 function parseJsonEnv(name) {
   const raw = process.env[name];
   if (!raw) throw new Error(`Missing required environment variable: ${name}`);
   return JSON.parse(raw);
-}
-
-function extractCloudinaryPublicId(url, cloudName) {
-  const prefix = `https://res.cloudinary.com/${cloudName}/image/upload/`;
-  if (!url.startsWith(prefix)) return null;
-  let rest = url.slice(prefix.length);
-  // Strip optional transformation segments before version `v123456/` or directly
-  const vMatch = rest.match(/(?:^|\/)v\d+\/(.+)$/);
-  if (vMatch) {
-    rest = vMatch[1];
-  }
-  // Remove file extension
-  return rest.replace(/\.[a-z0-9]+$/i, '');
-}
-
-async function destroyCloudinaryAsset({ cloudName, apiKey, apiSecret, publicId }) {
-  if (!apiKey || !apiSecret || !publicId) return false;
-  const timestamp = Math.floor(Date.now() / 1000);
-  const sigRaw = `public_id=${publicId}&timestamp=${timestamp}${apiSecret}`;
-  const signature = crypto.createHash('sha1').update(sigRaw).digest('hex');
-
-  const form = new URLSearchParams({
-    public_id: publicId,
-    timestamp: String(timestamp),
-    api_key: apiKey,
-    signature,
-  });
-
-  const res = await fetch(
-    `https://api.cloudinary.com/v1_1/${cloudName}/image/destroy`,
-    { method: 'POST', body: form }
-  );
-  if (!res.ok) return false;
-  const data = await res.json();
-  return data.result === 'ok' || data.result === 'not found';
 }
 
 async function recompressUrl({
@@ -300,6 +269,8 @@ async function main() {
   console.log(
     `Done. Recompressed ${recompressedFiles} images across ${updatedDocs} Firestore docs. Saved ~${savedMb} MB.`
   );
+
+  await processMediaCleanupQueue(db);
 }
 
 main().catch((err) => {

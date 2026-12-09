@@ -53,6 +53,9 @@ jobs:
           GOOGLE_SHEET_ID: ${{ secrets.GOOGLE_SHEET_ID || '1jLMBTDSfWqem3b1jXc0EQZnjwGkroBJp9j3HPztCTNc' }}
           MEDIA_OUTPUT_DIR: ${{ github.workspace }}/media_repo
           MEDIA_CDN_BASE: https://cdn.jsdelivr.net/gh/${{ github.repository }}@media
+          CLOUDINARY_CLOUD_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME || 'ugo29luh' }}
+          CLOUDINARY_API_KEY: ${{ secrets.CLOUDINARY_API_KEY }}
+          CLOUDINARY_API_SECRET: ${{ secrets.CLOUDINARY_API_SECRET }}
         run: npm run sync
 
       - name: Push compressed auto-photos to media branch

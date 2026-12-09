@@ -16,6 +16,7 @@ class AuthService {
   static const _usersCollection = 'app_users';
   static const _pendingCollection = 'pending_changes';
   static const _auditCollection = 'audit_logs';
+  static const _mediaCleanupCollection = 'media_cleanup_queue';
   static const _carCollection = 'car_models';
 
   static const _keySavedLogin = 'auth_saved_login';
@@ -552,18 +553,25 @@ class AuthService {
   Future<void> rejectPendingChange({
     required PendingChange change,
     required String adminLogin,
+    CarModel? existingCar,
   }) async {
-    await FirebaseFirestore.instance
-        .collection(_pendingCollection)
-        .doc(change.id)
-        .set(
-      {
-        'status': 'rejected',
-        'reviewedBy': adminLogin,
-        'reviewedAt': FieldValue.serverTimestamp(),
-      },
-      SetOptions(merge: true),
-    );
+    final db = FirebaseFirestore.instance;
+    final proposedUrls = change.car.allCloudinaryUrls();
+    final existingUrls =
+        existingCar?.allCloudinaryUrls() ?? const <String>{};
+    final urlsToDelete = proposedUrls.difference(existingUrls).toList();
+
+    if (urlsToDelete.isNotEmpty) {
+      await db.collection(_mediaCleanupCollection).add({
+        'urls': urlsToDelete,
+        'reason': 'rejected_change',
+        'rejectedBy': adminLogin,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+    }
+
+    // Purge the rejected request document completely
+    await db.collection(_pendingCollection).doc(change.id).delete();
 
     await logAudit(
       actorLogin: adminLogin,
