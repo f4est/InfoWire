@@ -40,21 +40,22 @@
 
 ---
 
-## Настройка Firebase Firestore Rules
+## Настройка Firebase Authentication и Firestore Rules
 
-В **Firebase Console → Firestore Database → Rules** опубликуйте правила:
+1. В **Firebase Console → Build → Authentication → Sign-in method** включите **Anonymous (Анонимный вход)** (бесплатно на Spark, приложение получает токен автоматически в фоне).
+2. В **Firebase Console → Firestore Database → Rules** опубликуйте закрытые правила (`request.auth != null`):
 
 ```javascript
 rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
-    match /car_models/{docId} { allow read, write: if true; }
-    match /brand_logos/{docId} { allow read, write: if true; }
-    match /tracker_guides/{docId} { allow read, write: if true; }
-    match /app_users/{docId} { allow read, write: if true; }
-    match /pending_changes/{docId} { allow read, write: if true; }
-    match /audit_logs/{docId} { allow read, write: if true; }
-    match /sync_logs/{docId} { allow read: if true; allow write: if false; }
+    match /car_models/{docId} { allow read, write: if request.auth != null; }
+    match /brand_logos/{docId} { allow read, write: if request.auth != null; }
+    match /tracker_guides/{docId} { allow read, write: if request.auth != null; }
+    match /app_users/{docId} { allow read, write: if request.auth != null; }
+    match /pending_changes/{docId} { allow read, write: if request.auth != null; }
+    match /audit_logs/{docId} { allow read, write: if request.auth != null; }
+    match /sync_logs/{docId} { allow read: if request.auth != null; allow write: if false; }
   }
 }
 ```

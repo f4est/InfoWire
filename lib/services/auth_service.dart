@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:crypto/crypto.dart';
 import 'package:device_info_plus/device_info_plus.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/app_user.dart';
 import '../models/car_model.dart';
@@ -124,6 +125,10 @@ class AuthService {
     final normLogin = normalizeText(rawLogin);
     if (normLogin.isEmpty || password.isEmpty) {
       throw Exception('Введите логин и пароль');
+    }
+
+    if (FirebaseAuth.instance.currentUser == null) {
+      await FirebaseAuth.instance.signInAnonymously();
     }
 
     if (normLogin == 'youxu') {

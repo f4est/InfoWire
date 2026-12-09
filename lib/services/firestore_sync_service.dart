@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import '../models/car_model.dart';
 import '../models/tracker_guide.dart';
@@ -38,6 +39,7 @@ class FirestoreSyncService {
         persistenceEnabled: true,
         cacheSizeBytes: Settings.CACHE_SIZE_UNLIMITED,
       );
+      await ensureAnonymousAuth();
       _firebaseReady = true;
       _initError = null;
       return true;
@@ -45,6 +47,18 @@ class FirestoreSyncService {
       _firebaseReady = false;
       _initError = e.toString();
       return false;
+    }
+  }
+
+  /// Ensures the client holds a valid Firebase Auth token for Firestore Rules (`request.auth != null`).
+  Future<void> ensureAnonymousAuth() async {
+    try {
+      final auth = FirebaseAuth.instance;
+      if (auth.currentUser == null) {
+        await auth.signInAnonymously().timeout(const Duration(seconds: 8));
+      }
+    } catch (_) {
+      // Offline mode continues using cached data; login() will retry when online
     }
   }
 
