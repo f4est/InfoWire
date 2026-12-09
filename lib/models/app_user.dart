@@ -38,6 +38,7 @@ class UserPermissions {
   final bool canManageUsers;
   final bool canApproveChanges;
   final bool canCopyData;
+  final bool canScreenshot;
 
   const UserPermissions({
     this.canViewCars = true,
@@ -53,6 +54,7 @@ class UserPermissions {
     this.canManageUsers = false,
     this.canApproveChanges = false,
     this.canCopyData = false,
+    this.canScreenshot = false,
   });
 
   static const all = UserPermissions(
@@ -69,6 +71,7 @@ class UserPermissions {
     canManageUsers: true,
     canApproveChanges: true,
     canCopyData: true,
+    canScreenshot: true,
   );
 
   static const adminDefaults = UserPermissions(
@@ -85,6 +88,7 @@ class UserPermissions {
     canManageUsers: true,
     canApproveChanges: true,
     canCopyData: true,
+    canScreenshot: false,
   );
 
   static const userDefaults = UserPermissions();
@@ -107,6 +111,7 @@ class UserPermissions {
       canManageUsers: b('canManageUsers', false),
       canApproveChanges: b('canApproveChanges', false),
       canCopyData: b('canCopyData', false),
+      canScreenshot: b('canScreenshot', false),
     );
   }
 
@@ -124,6 +129,7 @@ class UserPermissions {
         'canManageUsers': canManageUsers,
         'canApproveChanges': canApproveChanges,
         'canCopyData': canCopyData,
+        'canScreenshot': canScreenshot,
       };
 
   UserPermissions copyWith({
@@ -140,6 +146,7 @@ class UserPermissions {
     bool? canManageUsers,
     bool? canApproveChanges,
     bool? canCopyData,
+    bool? canScreenshot,
   }) =>
       UserPermissions(
         canViewCars: canViewCars ?? this.canViewCars,
@@ -155,6 +162,7 @@ class UserPermissions {
         canManageUsers: canManageUsers ?? this.canManageUsers,
         canApproveChanges: canApproveChanges ?? this.canApproveChanges,
         canCopyData: canCopyData ?? this.canCopyData,
+        canScreenshot: canScreenshot ?? this.canScreenshot,
       );
 }
 

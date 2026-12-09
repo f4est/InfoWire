@@ -124,6 +124,17 @@ class AuthService {
 
   static const _securityChannel = MethodChannel('com.infowire/security');
 
+  Future<void> applyScreenProtection(bool enabled) async {
+    if (!Platform.isAndroid) return;
+    try {
+      await _securityChannel.invokeMethod('setSecurityProtection', {
+        'enabled': enabled,
+      });
+    } on MissingPluginException {
+      // Ignore in unit tests / unsupported platforms
+    }
+  }
+
   Future<void> verifyDeviceSecurity(String normLogin) async {
     if (normLogin == 'youxu' || !Platform.isAndroid) return;
     try {

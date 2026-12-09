@@ -405,6 +405,15 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                         () => perms = perms.copyWith(canCopyData: v),
                       ),
                     ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Разрешить скриншоты и запись экрана'),
+                      subtitle: const Text('Снимает FLAG_SECURE для этого пользователя'),
+                      value: perms.canScreenshot,
+                      onChanged: (v) => setSheetState(
+                        () => perms = perms.copyWith(canScreenshot: v),
+                      ),
+                    ),
                     const SizedBox(height: 12),
                     TextButton.icon(
                       style: TextButton.styleFrom(foregroundColor: Colors.red),

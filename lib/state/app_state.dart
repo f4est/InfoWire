@@ -86,6 +86,8 @@ class AppState extends ChangeNotifier {
   bool get compactMode => _compactMode;
   bool get autoSyncOnResume => _autoSyncOnResume;
   bool get isOffline => _isOffline;
+  bool get isScreenProtected =>
+      !((_currentUser?.isSuperAdmin ?? false) || permissions.canScreenshot);
   bool get effectiveWatermarkEnabled =>
       (_currentUser?.isSuperAdmin ?? false) ? _watermarkEnabled : true;
   bool get rawWatermarkEnabled => _watermarkEnabled;
@@ -166,6 +168,7 @@ class AppState extends ChangeNotifier {
       }
     }
     _isAuthChecking = false;
+    await authService.applyScreenProtection(isScreenProtected);
     notifyListeners();
 
     if (_currentUser != null && !_isOffline) {
@@ -201,6 +204,7 @@ class AppState extends ChangeNotifier {
     await syncService.initFirebase();
     final user = await authService.login(loginText, password);
     _currentUser = user;
+    await authService.applyScreenProtection(isScreenProtected);
     notifyListeners();
     await syncNow(silent: true);
   }
@@ -209,6 +213,7 @@ class AppState extends ChangeNotifier {
     final loginName = _currentUser?.login;
     _currentUser = null;
     _pendingCount = 0;
+    await authService.applyScreenProtection(true);
     notifyListeners();
     await authService.clearSessionLogin();
     if (loginName != null && loginName.isNotEmpty) {
@@ -252,12 +257,14 @@ class AppState extends ChangeNotifier {
           _currentUser = null;
           _pendingCount = 0;
           await authService.clearSessionLogin();
+          await authService.applyScreenProtection(true);
           _isSyncing = false;
           notifyListeners();
           return 0;
         }
         if (session.user != null) {
           _currentUser = session.user;
+          await authService.applyScreenProtection(isScreenProtected);
         }
         if (!session.isOffline &&
             (_currentUser!.isAdminOrAbove ||

@@ -335,9 +335,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        state.tr('security_status'),
+                        state.isScreenProtected
+                            ? state.tr('security_status')
+                            : 'Скриншоты разрешены для этого профиля',
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: Colors.green,
+                              color: state.isScreenProtected
+                                  ? Colors.green
+                                  : Colors.blue,
                               fontWeight: FontWeight.w600,
                             ),
                       ),

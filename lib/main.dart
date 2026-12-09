@@ -235,7 +235,7 @@ class _InfoWireAppState extends State<InfoWireApp> with WidgetsBindingObserver {
           darkTheme: buildTheme(darkScheme),
           themeMode: state.themeMode,
           builder: (context, child) {
-            if (_obscureContent && state.isLoggedIn) {
+            if (_obscureContent && state.isLoggedIn && state.isScreenProtected) {
               return ColoredBox(
                 color: Theme.of(context).colorScheme.surface,
                 child: const Center(

@@ -14,13 +14,8 @@ class MainActivity : FlutterActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Block screenshots, screen recording, and recent-apps preview
-        window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-
-        // Android 12+ (API 31): hide non-system overlay windows (blocks screen OCR/copy tools)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            window.setHideOverlayWindows(true)
-        }
+        // Secure by default until an authorized user with exemption logs in
+        applyScreenProtection(true)
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -36,9 +31,30 @@ class MainActivity : FlutterActivity() {
                             )
                         )
                     }
+                    "setSecurityProtection" -> {
+                        val enabled = call.argument<Boolean>("enabled") ?: true
+                        runOnUiThread {
+                            applyScreenProtection(enabled)
+                            result.success(true)
+                        }
+                    }
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    private fun applyScreenProtection(enabled: Boolean) {
+        if (enabled) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                window.setHideOverlayWindows(true)
+            }
+        } else {
+            window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                window.setHideOverlayWindows(false)
+            }
+        }
     }
 
     private fun hasRootIndicators(): Boolean {
