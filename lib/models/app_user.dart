@@ -24,6 +24,37 @@ enum UserRole {
       };
 }
 
+class UserDevice {
+  final String deviceId;
+  final String deviceName;
+  final int boundAtMillis;
+
+  const UserDevice({
+    required this.deviceId,
+    required this.deviceName,
+    this.boundAtMillis = 0,
+  });
+
+  factory UserDevice.fromMap(dynamic raw) {
+    if (raw is! Map) {
+      return const UserDevice(deviceId: '', deviceName: '');
+    }
+    return UserDevice(
+      deviceId: (raw['deviceId'] ?? '').toString(),
+      deviceName: (raw['deviceName'] ?? '').toString(),
+      boundAtMillis: (raw['boundAtMillis'] is num)
+          ? (raw['boundAtMillis'] as num).toInt()
+          : 0,
+    );
+  }
+
+  Map<String, dynamic> toMap() => {
+        'deviceId': deviceId,
+        'deviceName': deviceName,
+        'boundAtMillis': boundAtMillis,
+      };
+}
+
 class UserPermissions {
   final bool canViewCars;
   final bool canProposeAdd;
@@ -39,6 +70,7 @@ class UserPermissions {
   final bool canApproveChanges;
   final bool canCopyData;
   final bool canScreenshot;
+  final bool allowMultipleDevices;
 
   const UserPermissions({
     this.canViewCars = true,
@@ -55,6 +87,7 @@ class UserPermissions {
     this.canApproveChanges = false,
     this.canCopyData = false,
     this.canScreenshot = false,
+    this.allowMultipleDevices = false,
   });
 
   static const all = UserPermissions(
@@ -72,6 +105,7 @@ class UserPermissions {
     canApproveChanges: true,
     canCopyData: true,
     canScreenshot: true,
+    allowMultipleDevices: true,
   );
 
   static const adminDefaults = UserPermissions(
@@ -112,6 +146,7 @@ class UserPermissions {
       canApproveChanges: b('canApproveChanges', false),
       canCopyData: b('canCopyData', false),
       canScreenshot: b('canScreenshot', false),
+      allowMultipleDevices: b('allowMultipleDevices', false),
     );
   }
 
@@ -130,6 +165,7 @@ class UserPermissions {
         'canApproveChanges': canApproveChanges,
         'canCopyData': canCopyData,
         'canScreenshot': canScreenshot,
+        'allowMultipleDevices': allowMultipleDevices,
       };
 
   UserPermissions copyWith({
@@ -147,6 +183,7 @@ class UserPermissions {
     bool? canApproveChanges,
     bool? canCopyData,
     bool? canScreenshot,
+    bool? allowMultipleDevices,
   }) =>
       UserPermissions(
         canViewCars: canViewCars ?? this.canViewCars,
@@ -163,6 +200,7 @@ class UserPermissions {
         canApproveChanges: canApproveChanges ?? this.canApproveChanges,
         canCopyData: canCopyData ?? this.canCopyData,
         canScreenshot: canScreenshot ?? this.canScreenshot,
+        allowMultipleDevices: allowMultipleDevices ?? this.allowMultipleDevices,
       );
 }
 
@@ -174,6 +212,7 @@ class AppUser {
   final bool isBlocked;
   final String activeDeviceId;
   final String deviceName;
+  final List<UserDevice> devices;
   final int lastLoginMillis;
   final UserPermissions permissions;
 
@@ -185,6 +224,7 @@ class AppUser {
     this.isBlocked = false,
     this.activeDeviceId = '',
     this.deviceName = '',
+    this.devices = const [],
     this.lastLoginMillis = 0,
     required this.permissions,
   });
@@ -192,6 +232,19 @@ class AppUser {
   bool get isSuperAdmin => role == UserRole.superAdmin;
   bool get isAdminOrAbove =>
       role == UserRole.superAdmin || role == UserRole.admin;
+
+  String get primaryDeviceId =>
+      devices.isNotEmpty ? devices.first.deviceId : activeDeviceId;
+
+  String get primaryDeviceName =>
+      devices.isNotEmpty ? devices.first.deviceName : deviceName;
+
+  bool isDeviceAllowed(String deviceId) {
+    if (isSuperAdmin) return true;
+    if (effectivePermissions.allowMultipleDevices) return true;
+    if (primaryDeviceId.isEmpty) return true;
+    return primaryDeviceId == deviceId;
+  }
 
   UserPermissions get effectivePermissions =>
       isSuperAdmin ? UserPermissions.all : permissions;
@@ -210,6 +263,29 @@ class AppUser {
       } catch (_) {}
     }
 
+    final activeDeviceId = (map['activeDeviceId'] ?? '').toString();
+    final deviceName = (map['deviceName'] ?? '').toString();
+    final rawDevices = map['devices'];
+    final devices = <UserDevice>[];
+    if (rawDevices is List) {
+      for (final d in rawDevices) {
+        final parsed = UserDevice.fromMap(d);
+        if (parsed.deviceId.isNotEmpty &&
+            !devices.any((e) => e.deviceId == parsed.deviceId)) {
+          devices.add(parsed);
+        }
+      }
+    }
+    if (devices.isEmpty && activeDeviceId.isNotEmpty) {
+      devices.add(
+        UserDevice(
+          deviceId: activeDeviceId,
+          deviceName: deviceName,
+          boundAtMillis: lastLogin,
+        ),
+      );
+    }
+
     return AppUser(
       login: login,
       loginNormalized:
@@ -217,8 +293,10 @@ class AppUser {
       passwordHash: (map['passwordHash'] ?? '').toString(),
       role: role,
       isBlocked: map['isBlocked'] == true,
-      activeDeviceId: (map['activeDeviceId'] ?? '').toString(),
-      deviceName: (map['deviceName'] ?? '').toString(),
+      activeDeviceId:
+          devices.isNotEmpty ? devices.first.deviceId : activeDeviceId,
+      deviceName: devices.isNotEmpty ? devices.first.deviceName : deviceName,
+      devices: devices,
       lastLoginMillis: lastLogin,
       permissions: role == UserRole.superAdmin
           ? UserPermissions.all
@@ -232,8 +310,9 @@ class AppUser {
         'passwordHash': passwordHash,
         'role': role.firestoreValue,
         'isBlocked': isBlocked,
-        'activeDeviceId': activeDeviceId,
-        'deviceName': deviceName,
+        'activeDeviceId': primaryDeviceId,
+        'deviceName': primaryDeviceName,
+        'devices': devices.map((d) => d.toMap()).toList(),
         'lastLoginMillis': lastLoginMillis,
         'permissions': effectivePermissions.toMap(),
       };

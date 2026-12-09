@@ -200,4 +200,35 @@ void main() {
     expect(withUserPhoto.mainPhotoUrl, 'https://cdn.example.com/user_camry.jpg');
     expect(withUserPhoto.allPhotos, ['https://cdn.example.com/user_camry.jpg']);
   });
+
+  test('AppUser multi-device preserves first registered device when disabled', () {
+    final multiUser = AppUser.fromMap({
+      'login': 'master',
+      'role': 'user',
+      'activeDeviceId': 'dev_1',
+      'deviceName': 'Pixel 7',
+      'devices': [
+        {'deviceId': 'dev_1', 'deviceName': 'Pixel 7', 'boundAtMillis': 100},
+        {'deviceId': 'dev_2', 'deviceName': 'Samsung A54', 'boundAtMillis': 200},
+      ],
+      'permissions': {'allowMultipleDevices': true},
+    });
+    expect(multiUser.primaryDeviceId, 'dev_1');
+    expect(multiUser.isDeviceAllowed('dev_1'), isTrue);
+    expect(multiUser.isDeviceAllowed('dev_2'), isTrue);
+    expect(multiUser.isDeviceAllowed('dev_3'), isTrue);
+
+    final restrictedUser = AppUser(
+      login: multiUser.login,
+      loginNormalized: multiUser.loginNormalized,
+      passwordHash: multiUser.passwordHash,
+      role: multiUser.role,
+      activeDeviceId: multiUser.primaryDeviceId,
+      deviceName: multiUser.primaryDeviceName,
+      devices: [multiUser.devices.first],
+      permissions: multiUser.permissions.copyWith(allowMultipleDevices: false),
+    );
+    expect(restrictedUser.isDeviceAllowed('dev_1'), isTrue);
+    expect(restrictedUser.isDeviceAllowed('dev_2'), isFalse);
+  });
 }

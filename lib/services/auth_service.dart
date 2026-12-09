@@ -205,11 +205,9 @@ class AuthService {
         throw Exception('Аккаунт заблокирован администратором');
       }
 
-      if (!user.isSuperAdmin &&
-          user.activeDeviceId.isNotEmpty &&
-          user.activeDeviceId != device.deviceId) {
-        final devLabel = user.deviceName.isNotEmpty
-            ? ' (${user.deviceName})'
+      if (!user.isDeviceAllowed(device.deviceId)) {
+        final devLabel = user.primaryDeviceName.isNotEmpty
+            ? ' (${user.primaryDeviceName})'
             : '';
         throw Exception(
           'Этот логин уже привязан к другому устройству$devLabel. '
@@ -218,12 +216,33 @@ class AuthService {
       }
 
       final nowMillis = DateTime.now().millisecondsSinceEpoch;
+      var nextDevices = List<UserDevice>.from(user.devices);
       if (!user.isSuperAdmin) {
+        if (nextDevices.isEmpty && user.activeDeviceId.isNotEmpty) {
+          nextDevices.add(
+            UserDevice(
+              deviceId: user.activeDeviceId,
+              deviceName: user.deviceName,
+              boundAtMillis: user.lastLoginMillis,
+            ),
+          );
+        }
+        if (!nextDevices.any((d) => d.deviceId == device.deviceId)) {
+          nextDevices.add(
+            UserDevice(
+              deviceId: device.deviceId,
+              deviceName: device.deviceName,
+              boundAtMillis: nowMillis,
+            ),
+          );
+        }
+        final primary = nextDevices.first;
         tx.set(
           userRef,
           {
-            'activeDeviceId': device.deviceId,
-            'deviceName': device.deviceName,
+            'activeDeviceId': primary.deviceId,
+            'deviceName': primary.deviceName,
+            'devices': nextDevices.map((d) => d.toMap()).toList(),
             'lastLoginAt': FieldValue.serverTimestamp(),
             'lastLoginMillis': nowMillis,
           },
@@ -246,8 +265,11 @@ class AuthService {
         passwordHash: user.passwordHash,
         role: user.role,
         isBlocked: user.isBlocked,
-        activeDeviceId: device.deviceId,
-        deviceName: device.deviceName,
+        activeDeviceId:
+            nextDevices.isNotEmpty ? nextDevices.first.deviceId : device.deviceId,
+        deviceName:
+            nextDevices.isNotEmpty ? nextDevices.first.deviceName : device.deviceName,
+        devices: nextDevices,
         lastLoginMillis: nowMillis,
         permissions: user.effectivePermissions,
       );
@@ -285,7 +307,7 @@ class AuthService {
       }
       final user = AppUser.fromMap(snap.data()!, fallbackId: snap.id);
       if (user.isBlocked) return (user: null, isOffline: false);
-      if (!user.isSuperAdmin && user.activeDeviceId != device.deviceId) {
+      if (!user.isDeviceAllowed(device.deviceId)) {
         return (user: null, isOffline: false);
       }
       await saveCachedUser(user);
@@ -295,7 +317,7 @@ class AuthService {
       if (cached != null &&
           cached.loginNormalized == normLogin &&
           !cached.isBlocked &&
-          (cached.isSuperAdmin || cached.activeDeviceId == device.deviceId)) {
+          cached.isDeviceAllowed(device.deviceId)) {
         return (user: cached, isOffline: true);
       }
       return (user: null, isOffline: true);
@@ -349,6 +371,7 @@ class AuthService {
       'isBlocked': false,
       'activeDeviceId': '',
       'deviceName': '',
+      'devices': [],
       'lastLoginMillis': 0,
       'permissions': permissions.toMap(),
       'createdAt': FieldValue.serverTimestamp(),
@@ -372,6 +395,23 @@ class AuthService {
       'isBlocked': user.isBlocked,
       'permissions': user.permissions.toMap(),
     };
+    if (!user.permissions.allowMultipleDevices) {
+      // Keep only the first registered device when multi-device is turned off
+      final kept = user.devices.isNotEmpty
+          ? [user.devices.first]
+          : (user.activeDeviceId.isNotEmpty
+              ? [
+                  UserDevice(
+                    deviceId: user.activeDeviceId,
+                    deviceName: user.deviceName,
+                    boundAtMillis: user.lastLoginMillis,
+                  ),
+                ]
+              : <UserDevice>[]);
+      payload['activeDeviceId'] = kept.isNotEmpty ? kept.first.deviceId : '';
+      payload['deviceName'] = kept.isNotEmpty ? kept.first.deviceName : '';
+      payload['devices'] = kept.map((d) => d.toMap()).toList();
+    }
     if (newPassword != null && newPassword.isNotEmpty) {
       payload['passwordHash'] = hashPassword(newPassword);
     }
@@ -399,6 +439,7 @@ class AuthService {
       {
         'activeDeviceId': '',
         'deviceName': '',
+        'devices': [],
       },
       SetOptions(merge: true),
     );

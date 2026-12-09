@@ -438,6 +438,17 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                     ),
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
+                      title: const Text('Разрешить несколько устройств'),
+                      subtitle: const Text(
+                        'При выключении сохраняется только первое устройство',
+                      ),
+                      value: perms.allowMultipleDevices,
+                      onChanged: (v) => setSheetState(
+                        () => perms = perms.copyWith(allowMultipleDevices: v),
+                      ),
+                    ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
                       title: const Text('Разрешить скриншоты и запись экрана'),
                       subtitle: const Text('Снимает FLAG_SECURE для этого пользователя'),
                       value: perms.canScreenshot,
@@ -474,8 +485,9 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                         passwordHash: target.passwordHash,
                         role: role,
                         isBlocked: isBlocked,
-                        activeDeviceId: target.activeDeviceId,
-                        deviceName: target.deviceName,
+                        activeDeviceId: target.primaryDeviceId,
+                        deviceName: target.primaryDeviceName,
+                        devices: target.devices,
                         lastLoginMillis: target.lastLoginMillis,
                         permissions: perms,
                       );
@@ -888,9 +900,14 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                                 ),
                                 subtitle: Text(
                                   [
-                                    u.activeDeviceId.isNotEmpty
-                                        ? u.deviceName
+                                    u.primaryDeviceId.isNotEmpty
+                                        ? (u.devices.length > 1
+                                            ? '${u.primaryDeviceName} (+${u.devices.length - 1})'
+                                            : u.primaryDeviceName)
                                         : 'Устройство свободно',
+                                    if (u.permissions.allowMultipleDevices &&
+                                        !u.isSuperAdmin)
+                                      'Мульти-вход',
                                     _formatTime(u.lastLoginMillis),
                                   ].join(' • '),
                                 ),
