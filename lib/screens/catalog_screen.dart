@@ -43,8 +43,60 @@ class _CatalogScreenState extends State<CatalogScreen> {
 
         return Scaffold(
           appBar: AppBar(
-            title: const Text('InfoWire'),
+            title: Row(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: Image.asset(
+                    'assets/icon.png',
+                    width: 28,
+                    height: 28,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) => const Icon(
+                      Icons.electrical_services_rounded,
+                      size: 24,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                const Text('InfoWire'),
+                const SizedBox(width: 8),
+                Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: Theme.of(context).colorScheme.primaryContainer,
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    '${state.allModels.length}',
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: Theme.of(context).colorScheme.onPrimaryContainer,
+                    ),
+                  ),
+                ),
+              ],
+            ),
             actions: [
+              IconButton(
+                tooltip: 'Вид списка',
+                icon: Icon(
+                  switch (state.listDensity) {
+                    ListViewDensity.compact => Icons.view_headline_rounded,
+                    ListViewDensity.standard => Icons.view_agenda_outlined,
+                    ListViewDensity.large => Icons.view_day_rounded,
+                  },
+                ),
+                onPressed: () {
+                  final next = switch (state.listDensity) {
+                    ListViewDensity.compact => ListViewDensity.standard,
+                    ListViewDensity.standard => ListViewDensity.large,
+                    ListViewDensity.large => ListViewDensity.compact,
+                  };
+                  state.setListDensity(next);
+                },
+              ),
               PopupMenuButton<SortMode>(
                 tooltip: 'Сортировка',
                 icon: const Icon(Icons.sort_rounded),
@@ -222,7 +274,9 @@ class _CatalogScreenState extends State<CatalogScreen> {
                                   return CarCard(
                                     car: item,
                                     brandLogoUrl: state.resolveBrandLogo(item.brand),
-                                    compact: state.compactMode,
+                                    density: state.listDensity,
+                                    showPhotos: state.showPhotosInList,
+                                    showWireColors: state.showWireColors,
                                     onTap: () {
                                       Navigator.push(
                                         context,

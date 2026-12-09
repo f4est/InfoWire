@@ -20,6 +20,11 @@ class LocalCacheService {
   static const _keyThemeMode = 'app_theme_mode';
   static const _keyLanguageCode = 'app_language_code';
   static const _keyCompactMode = 'app_compact_mode';
+  static const _keyListDensity = 'app_list_density';
+  static const _keyShowPhotosInList = 'app_show_photos_in_list';
+  static const _keyShowWireColors = 'app_show_wire_colors';
+  static const _keyHideEmptyWires = 'app_hide_empty_wires';
+  static const _keyLargeText = 'app_large_text';
   static const _keyAutoSyncOnResume = 'app_auto_sync_resume';
   static const _keyWatermarkEnabled = 'app_watermark_enabled';
 
@@ -162,14 +167,57 @@ class LocalCacheService {
     await prefs.setString(_keyLanguageCode, code);
   }
 
-  Future<bool> getCompactMode() async {
+  Future<String> getListDensityName() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(_keyCompactMode) ?? false;
+    final saved = prefs.getString(_keyListDensity);
+    if (saved != null) return saved;
+    final legacyCompact = prefs.getBool(_keyCompactMode) ?? false;
+    return legacyCompact ? 'compact' : 'standard';
   }
 
-  Future<void> setCompactMode(bool enabled) async {
+  Future<void> setListDensityName(String name) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_keyCompactMode, enabled);
+    await prefs.setString(_keyListDensity, name);
+  }
+
+  Future<bool> getShowPhotosInList() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_keyShowPhotosInList) ?? true;
+  }
+
+  Future<void> setShowPhotosInList(bool v) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_keyShowPhotosInList, v);
+  }
+
+  Future<bool> getShowWireColors() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_keyShowWireColors) ?? true;
+  }
+
+  Future<void> setShowWireColors(bool v) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_keyShowWireColors, v);
+  }
+
+  Future<bool> getHideEmptyWires() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_keyHideEmptyWires) ?? false;
+  }
+
+  Future<void> setHideEmptyWires(bool v) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_keyHideEmptyWires, v);
+  }
+
+  Future<bool> getLargeText() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_keyLargeText) ?? false;
+  }
+
+  Future<void> setLargeText(bool v) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_keyLargeText, v);
   }
 
   Future<bool> getAutoSyncOnResume() async {

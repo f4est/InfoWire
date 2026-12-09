@@ -205,7 +205,8 @@ class AuthService {
         throw Exception('Аккаунт заблокирован администратором');
       }
 
-      if (user.activeDeviceId.isNotEmpty &&
+      if (!user.isSuperAdmin &&
+          user.activeDeviceId.isNotEmpty &&
           user.activeDeviceId != device.deviceId) {
         final devLabel = user.deviceName.isNotEmpty
             ? ' (${user.deviceName})'
@@ -217,16 +218,27 @@ class AuthService {
       }
 
       final nowMillis = DateTime.now().millisecondsSinceEpoch;
-      tx.set(
-        userRef,
-        {
-          'activeDeviceId': device.deviceId,
-          'deviceName': device.deviceName,
-          'lastLoginAt': FieldValue.serverTimestamp(),
-          'lastLoginMillis': nowMillis,
-        },
-        SetOptions(merge: true),
-      );
+      if (!user.isSuperAdmin) {
+        tx.set(
+          userRef,
+          {
+            'activeDeviceId': device.deviceId,
+            'deviceName': device.deviceName,
+            'lastLoginAt': FieldValue.serverTimestamp(),
+            'lastLoginMillis': nowMillis,
+          },
+          SetOptions(merge: true),
+        );
+      } else {
+        tx.set(
+          userRef,
+          {
+            'lastLoginAt': FieldValue.serverTimestamp(),
+            'lastLoginMillis': nowMillis,
+          },
+          SetOptions(merge: true),
+        );
+      }
 
       return AppUser(
         login: user.login,
@@ -273,7 +285,7 @@ class AuthService {
       }
       final user = AppUser.fromMap(snap.data()!, fallbackId: snap.id);
       if (user.isBlocked) return (user: null, isOffline: false);
-      if (user.activeDeviceId != device.deviceId) {
+      if (!user.isSuperAdmin && user.activeDeviceId != device.deviceId) {
         return (user: null, isOffline: false);
       }
       await saveCachedUser(user);
@@ -283,7 +295,7 @@ class AuthService {
       if (cached != null &&
           cached.loginNormalized == normLogin &&
           !cached.isBlocked &&
-          cached.activeDeviceId == device.deviceId) {
+          (cached.isSuperAdmin || cached.activeDeviceId == device.deviceId)) {
         return (user: cached, isOffline: true);
       }
       return (user: null, isOffline: true);

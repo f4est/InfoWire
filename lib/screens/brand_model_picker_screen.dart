@@ -278,6 +278,7 @@ class _BrandModelPickerScreenState extends State<BrandModelPickerScreen> {
       );
     }
     final colors = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return GridView.builder(
       padding: const EdgeInsets.fromLTRB(12, 4, 12, 16),
       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
@@ -291,13 +292,26 @@ class _BrandModelPickerScreenState extends State<BrandModelPickerScreen> {
         final brand = brands[index];
         final count = counts[brand] ?? 0;
         final logoUrl = state.resolveBrandLogo(brand);
-        return Card(
-          elevation: 0,
-          margin: EdgeInsets.zero,
-          color: colors.surfaceContainerLow,
-          shape: RoundedRectangleBorder(
+        return Container(
+          decoration: BoxDecoration(
+            color: colors.surfaceContainerLow,
             borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: isDark
+                  ? Colors.white.withValues(alpha: 0.06)
+                  : colors.outlineVariant.withValues(alpha: 0.35),
+            ),
+            boxShadow: isDark
+                ? null
+                : [
+                    BoxShadow(
+                      color: const Color(0xFF0F172A).withValues(alpha: 0.04),
+                      blurRadius: 8,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
           ),
+          clipBehavior: Clip.antiAlias,
           child: InkWell(
             borderRadius: BorderRadius.circular(14),
             onTap: () => setState(() => _selectedBrand = brand),
@@ -348,7 +362,9 @@ class _BrandModelPickerScreenState extends State<BrandModelPickerScreen> {
         return CarCard(
           car: car,
           brandLogoUrl: widget.appState.resolveBrandLogo(car.brand),
-          compact: widget.appState.compactMode,
+          density: widget.appState.listDensity,
+          showPhotos: widget.appState.showPhotosInList,
+          showWireColors: widget.appState.showWireColors,
           onTap: () {
             Navigator.push(
               context,

@@ -44,7 +44,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       _appVersion = version;
       _nightAutoUpdate = night;
     });
-    await _loadSyncLogs();
+    if (widget.appState.currentUser?.isAdminOrAbove ?? false) {
+      await _loadSyncLogs();
+    }
   }
 
   Future<void> _loadSyncLogs() async {
@@ -145,34 +147,82 @@ class _SettingsScreenState extends State<SettingsScreen> {
         final canAdminPanel =
             isAdmin || perms.canManageUsers || perms.canApproveChanges;
         final canSync = isAdmin || perms.canSyncDatabase;
-        final canLogs = isAdmin || perms.canViewImportLogs;
+        // Import history is strictly admin-only
+        final canLogs = isAdmin;
         final colors = Theme.of(context).colorScheme;
+        final isDark = Theme.of(context).brightness == Brightness.dark;
+
+        BoxDecoration cardBox() => BoxDecoration(
+              color: colors.surfaceContainerLow,
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(
+                color: isDark
+                    ? Colors.white.withValues(alpha: 0.06)
+                    : colors.outlineVariant.withValues(alpha: 0.3),
+              ),
+              boxShadow: isDark
+                  ? null
+                  : [
+                      BoxShadow(
+                        color: const Color(0xFF0F172A).withValues(alpha: 0.035),
+                        blurRadius: 10,
+                        offset: const Offset(0, 3),
+                      ),
+                    ],
+            );
 
         return Scaffold(
           appBar: AppBar(title: Text(state.tr('settings_title'))),
           body: ListView(
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
             children: [
               if (user != null) ...[
-                Card(
+                Container(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [
+                        colors.primaryContainer.withValues(alpha: 0.85),
+                        colors.surfaceContainerLow,
+                      ],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: colors.primary.withValues(alpha: 0.2),
+                    ),
+                  ),
                   child: ListTile(
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 8,
+                    ),
                     leading: CircleAvatar(
-                      backgroundColor: colors.primaryContainer,
+                      radius: 24,
+                      backgroundColor: colors.primary,
                       child: Icon(
                         user.isSuperAdmin
-                            ? Icons.workspace_premium_outlined
+                            ? Icons.workspace_premium_rounded
                             : user.isAdminOrAbove
-                                ? Icons.admin_panel_settings_outlined
-                                : Icons.person_outline,
+                                ? Icons.admin_panel_settings_rounded
+                                : Icons.person_rounded,
+                        color: colors.onPrimary,
                       ),
                     ),
                     title: Text(
-                      '${user.login} (${user.role.displayName})',
-                      style: const TextStyle(fontWeight: FontWeight.w700),
+                      user.login,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 17,
+                      ),
                     ),
                     subtitle: Text(
                       [
-                        if (user.deviceName.isNotEmpty) user.deviceName,
+                        user.role.displayName,
+                        if (user.isSuperAdmin)
+                          'Без лимита устройств'
+                        else if (user.deviceName.isNotEmpty)
+                          user.deviceName,
                         state.isOffline ? 'Оффлайн' : 'Онлайн',
                       ].join(' • '),
                     ),
@@ -182,13 +232,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                   ),
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 12),
               ],
 
               if (canAdminPanel) ...[
-                Card(
+                Container(
+                  decoration: cardBox(),
+                  clipBehavior: Clip.antiAlias,
                   child: ListTile(
-                    leading: const Icon(Icons.shield_outlined),
+                    leading: CircleAvatar(
+                      backgroundColor: colors.primaryContainer,
+                      child: Icon(Icons.shield_outlined, color: colors.primary),
+                    ),
                     title: Text(
                       state.tr('admin_panel'),
                       style: const TextStyle(fontWeight: FontWeight.w700),
@@ -216,9 +271,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 const SizedBox(height: 10),
               ],
 
-              Card(
+              Container(
+                decoration: cardBox(),
+                clipBehavior: Clip.antiAlias,
                 child: ListTile(
-                  leading: const Icon(Icons.assignment_outlined),
+                  leading: CircleAvatar(
+                    backgroundColor: colors.secondaryContainer,
+                    child: Icon(
+                      Icons.assignment_outlined,
+                      color: colors.onSecondaryContainer,
+                    ),
+                  ),
                   title: Text(
                     state.tr('my_requests'),
                     style: const TextStyle(fontWeight: FontWeight.w600),
@@ -236,249 +299,303 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               ),
 
-              const SizedBox(height: 20),
-              Text(
-                state.tr('appearance'),
-                style: Theme.of(context).textTheme.titleMedium,
+              const SizedBox(height: 22),
+              _SectionHeader(
+                icon: Icons.palette_outlined,
+                title: state.tr('appearance'),
               ),
               const SizedBox(height: 8),
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      SizedBox(
-                        width: double.infinity,
-                        child: SegmentedButton<ThemeMode>(
-                          segments: [
-                            ButtonSegment(
-                              value: ThemeMode.light,
-                              icon: const Icon(Icons.light_mode_outlined, size: 18),
-                              label: Text(state.tr('theme_light')),
-                            ),
-                            ButtonSegment(
-                              value: ThemeMode.dark,
-                              icon: const Icon(Icons.dark_mode_outlined, size: 18),
-                              label: Text(state.tr('theme_dark')),
-                            ),
-                            ButtonSegment(
-                              value: ThemeMode.system,
-                              icon: const Icon(Icons.brightness_auto_outlined, size: 18),
-                              label: Text(state.tr('theme_auto')),
-                            ),
-                          ],
-                          selected: {state.themeMode},
-                          onSelectionChanged: (selection) {
-                            state.setThemeMode(selection.first);
-                          },
-                        ),
+              Container(
+                decoration: cardBox(),
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SizedBox(
+                      width: double.infinity,
+                      child: SegmentedButton<ThemeMode>(
+                        segments: [
+                          ButtonSegment(
+                            value: ThemeMode.light,
+                            icon: const Icon(Icons.light_mode_outlined, size: 18),
+                            label: Text(state.tr('theme_light')),
+                          ),
+                          ButtonSegment(
+                            value: ThemeMode.dark,
+                            icon: const Icon(Icons.dark_mode_outlined, size: 18),
+                            label: Text(state.tr('theme_dark')),
+                          ),
+                          ButtonSegment(
+                            value: ThemeMode.system,
+                            icon: const Icon(Icons.brightness_auto_outlined, size: 18),
+                            label: Text(state.tr('theme_auto')),
+                          ),
+                        ],
+                        selected: {state.themeMode},
+                        onSelectionChanged: (selection) {
+                          state.setThemeMode(selection.first);
+                        },
                       ),
-                      const SizedBox(height: 14),
-                      Text(
-                        state.tr('language'),
-                        style: Theme.of(context).textTheme.labelLarge,
+                    ),
+                    const SizedBox(height: 14),
+                    Text(
+                      state.tr('language'),
+                      style: Theme.of(context).textTheme.labelLarge,
+                    ),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      width: double.infinity,
+                      child: SegmentedButton<String>(
+                        segments: const [
+                          ButtonSegment(value: 'ru', label: Text('Русский')),
+                          ButtonSegment(value: 'kk', label: Text('Қазақша')),
+                          ButtonSegment(value: 'en', label: Text('English')),
+                        ],
+                        selected: {state.languageCode},
+                        onSelectionChanged: (s) {
+                          state.setLanguageCode(s.first);
+                        },
                       ),
-                      const SizedBox(height: 8),
-                      SizedBox(
-                        width: double.infinity,
-                        child: SegmentedButton<String>(
-                          segments: const [
-                            ButtonSegment(value: 'ru', label: Text('Русский')),
-                            ButtonSegment(value: 'kk', label: Text('Қазақша')),
-                            ButtonSegment(value: 'en', label: Text('English')),
-                          ],
-                          selected: {state.languageCode},
-                          onSelectionChanged: (s) {
-                            state.setLanguageCode(s.first);
-                          },
-                        ),
+                    ),
+                    const SizedBox(height: 14),
+                    Text(
+                      'Режим списка (Каталог и Подбор)',
+                      style: Theme.of(context).textTheme.labelLarge,
+                    ),
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      width: double.infinity,
+                      child: SegmentedButton<ListViewDensity>(
+                        segments: const [
+                          ButtonSegment(
+                            value: ListViewDensity.compact,
+                            label: Text('Компакт'),
+                          ),
+                          ButtonSegment(
+                            value: ListViewDensity.standard,
+                            label: Text('Обычный'),
+                          ),
+                          ButtonSegment(
+                            value: ListViewDensity.large,
+                            label: Text('Крупный (OLX)'),
+                          ),
+                        ],
+                        selected: {state.listDensity},
+                        onSelectionChanged: (s) {
+                          state.setListDensity(s.first);
+                        },
                       ),
-                      const SizedBox(height: 8),
+                    ),
+                    const SizedBox(height: 8),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                      title: const Text('Фото в списке'),
+                      subtitle: const Text('Скрыть для экономии трафика'),
+                      value: state.showPhotosInList,
+                      onChanged: state.setShowPhotosInList,
+                    ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                      title: const Text('Цветные капсулы проводов'),
+                      subtitle: const Text('Показывать цвет и полосу провода'),
+                      value: state.showWireColors,
+                      onChanged: state.setShowWireColors,
+                    ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                      title: const Text('Скрывать пустые провода'),
+                      subtitle: const Text('Не показывать «Не указано» в карточке'),
+                      value: state.hideEmptyWires,
+                      onChanged: state.setHideEmptyWires,
+                    ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                      title: const Text('Крупный текст'),
+                      subtitle: const Text('Увеличить шрифт по всему приложению'),
+                      value: state.largeText,
+                      onChanged: state.setLargeText,
+                    ),
+                    if (isSuperAdmin)
                       SwitchListTile(
                         contentPadding: EdgeInsets.zero,
                         dense: true,
-                        title: Text(state.tr('compact_mode')),
-                        subtitle: Text(state.tr('compact_mode_sub')),
-                        value: state.compactMode,
-                        onChanged: state.setCompactMode,
+                        title: Text(state.tr('watermark_toggle')),
+                        subtitle: Text(state.tr('watermark_toggle_sub')),
+                        value: state.rawWatermarkEnabled,
+                        onChanged: state.setWatermarkEnabled,
                       ),
-                      if (isSuperAdmin)
-                        SwitchListTile(
-                          contentPadding: EdgeInsets.zero,
-                          dense: true,
-                          title: Text(state.tr('watermark_toggle')),
-                          subtitle: Text(state.tr('watermark_toggle_sub')),
-                          value: state.rawWatermarkEnabled,
-                          onChanged: state.setWatermarkEnabled,
-                        ),
-                    ],
-                  ),
+                  ],
                 ),
               ),
 
-              const SizedBox(height: 20),
-              Text(
-                state.tr('app_update'),
-                style: Theme.of(context).textTheme.titleMedium,
+              const SizedBox(height: 22),
+              _SectionHeader(
+                icon: Icons.system_update_outlined,
+                title: state.tr('app_update'),
               ),
               const SizedBox(height: 8),
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        '${state.tr('current_version')}: $_appVersion',
-                        style: const TextStyle(fontWeight: FontWeight.w500),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        state.isScreenProtected
-                            ? state.tr('security_status')
-                            : 'Скриншоты разрешены для этого профиля',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: state.isScreenProtected
-                                  ? Colors.green
-                                  : Colors.blue,
-                              fontWeight: FontWeight.w600,
-                            ),
-                      ),
-                      const SizedBox(height: 6),
-                      SwitchListTile(
-                        contentPadding: EdgeInsets.zero,
-                        dense: true,
-                        title: Text(state.tr('night_check')),
-                        subtitle: Text(state.tr('night_check_sub')),
-                        value: _nightAutoUpdate,
-                        onChanged: (v) async {
-                          setState(() => _nightAutoUpdate = v);
-                          await widget.appState.cacheService.setNightAutoUpdate(v);
-                        },
-                      ),
-                      const SizedBox(height: 8),
-                      FilledButton.tonalIcon(
-                        onPressed: _checkingUpdate ? null : _checkAppUpdate,
-                        icon: _checkingUpdate
-                            ? const SizedBox(
-                                width: 16,
-                                height: 16,
-                                child: CircularProgressIndicator(strokeWidth: 2),
-                              )
-                            : const Icon(Icons.system_update_alt),
-                        label: Text(state.tr('check_update')),
-                      ),
-                      if (_updateMessage != null) ...[
-                        const SizedBox(height: 10),
-                        Text(_updateMessage!),
-                      ],
-                      if (_releaseInfo?.hasUpdate == true) ...[
-                        const SizedBox(height: 10),
-                        if (_downloadingApk)
-                          LinearProgressIndicator(
-                            value: _downloadProgress > 0 ? _downloadProgress : null,
-                          )
-                        else
-                          FilledButton.icon(
-                            onPressed: _downloadAndInstall,
-                            icon: const Icon(Icons.download),
-                            label: Text(
-                              'Установить v${_releaseInfo!.latestVersion}',
-                            ),
+              Container(
+                decoration: cardBox(),
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${state.tr('current_version')}: $_appVersion',
+                      style: const TextStyle(fontWeight: FontWeight.w600),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      state.isScreenProtected
+                          ? state.tr('security_status')
+                          : 'Скриншоты разрешены для этого профиля',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: state.isScreenProtected
+                                ? Colors.green
+                                : colors.primary,
+                            fontWeight: FontWeight.w600,
                           ),
-                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                      title: Text(state.tr('night_check')),
+                      subtitle: Text(state.tr('night_check_sub')),
+                      value: _nightAutoUpdate,
+                      onChanged: (v) async {
+                        setState(() => _nightAutoUpdate = v);
+                        await widget.appState.cacheService.setNightAutoUpdate(v);
+                      },
+                    ),
+                    const SizedBox(height: 8),
+                    FilledButton.tonalIcon(
+                      onPressed: _checkingUpdate ? null : _checkAppUpdate,
+                      icon: _checkingUpdate
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.system_update_alt),
+                      label: Text(state.tr('check_update')),
+                    ),
+                    if (_updateMessage != null) ...[
+                      const SizedBox(height: 10),
+                      Text(_updateMessage!),
                     ],
-                  ),
+                    if (_releaseInfo?.hasUpdate == true) ...[
+                      const SizedBox(height: 10),
+                      if (_downloadingApk)
+                        LinearProgressIndicator(
+                          value: _downloadProgress > 0 ? _downloadProgress : null,
+                        )
+                      else
+                        FilledButton.icon(
+                          onPressed: _downloadAndInstall,
+                          icon: const Icon(Icons.download),
+                          label: Text(
+                            'Установить v${_releaseInfo!.latestVersion}',
+                          ),
+                        ),
+                    ],
+                  ],
                 ),
               ),
 
               if (canSync) ...[
-                const SizedBox(height: 20),
-                Text(
-                  state.tr('sync_and_cache'),
-                  style: Theme.of(context).textTheme.titleMedium,
+                const SizedBox(height: 22),
+                _SectionHeader(
+                  icon: Icons.storage_outlined,
+                  title: state.tr('sync_and_cache'),
                 ),
                 const SizedBox(height: 8),
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(14),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Авто: ${state.allModels.length} • Трекеры: ${state.trackerGuides.length} • Лого: ${state.brandLogos.length}',
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          'Последнее обновление: ${_formatMillis(state.lastSyncMillis)}',
-                        ),
-                        SwitchListTile(
-                          contentPadding: EdgeInsets.zero,
-                          dense: true,
-                          title: Text(state.tr('auto_sync_resume')),
-                          subtitle: Text(state.tr('auto_sync_resume_sub')),
-                          value: state.autoSyncOnResume,
-                          onChanged: state.setAutoSyncOnResume,
-                        ),
-                        if (state.lastSyncError != null) ...[
-                          const SizedBox(height: 4),
-                          const Text(
-                            'Нет подключения к серверу',
-                            style: TextStyle(color: Colors.orange),
-                          ),
-                        ],
-                        const SizedBox(height: 10),
-                        Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: [
-                            FilledButton.icon(
-                              onPressed: state.isSyncing
-                                  ? null
-                                  : () async {
-                                      final count = await state.syncNow();
-                                      if (!context.mounted) return;
-                                      ScaffoldMessenger.of(context).showSnackBar(
-                                        SnackBar(
-                                          content: Text(
-                                            state.lastSyncError != null
-                                                ? 'Ошибка синхронизации'
-                                                : 'Обновлено записей: $count',
-                                          ),
-                                        ),
-                                      );
-                                    },
-                              icon: const Icon(Icons.sync),
-                              label: Text(state.tr('update_db')),
-                            ),
-                            OutlinedButton(
-                              onPressed: state.isSyncing
-                                  ? null
-                                  : () => state.syncNow(forceFull: true),
-                              child: Text(state.tr('full_sync')),
-                            ),
-                            OutlinedButton.icon(
-                              onPressed: _clearImageCache,
-                              icon: const Icon(Icons.cleaning_services_outlined, size: 16),
-                              label: Text(state.tr('clear_image_cache')),
-                            ),
-                          ],
+                Container(
+                  decoration: cardBox(),
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Авто: ${state.allModels.length} • Трекеры: ${state.trackerGuides.length} • Лого: ${state.brandLogos.length}',
+                        style: const TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Последнее обновление: ${_formatMillis(state.lastSyncMillis)}',
+                      ),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        dense: true,
+                        title: Text(state.tr('auto_sync_resume')),
+                        subtitle: Text(state.tr('auto_sync_resume_sub')),
+                        value: state.autoSyncOnResume,
+                        onChanged: state.setAutoSyncOnResume,
+                      ),
+                      if (state.lastSyncError != null) ...[
+                        const SizedBox(height: 4),
+                        const Text(
+                          'Нет подключения к серверу',
+                          style: TextStyle(color: Colors.orange),
                         ),
                       ],
-                    ),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          FilledButton.icon(
+                            onPressed: state.isSyncing
+                                ? null
+                                : () async {
+                                    final count = await state.syncNow();
+                                    if (!context.mounted) return;
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                          state.lastSyncError != null
+                                              ? 'Ошибка синхронизации'
+                                              : 'Обновлено записей: $count',
+                                        ),
+                                      ),
+                                    );
+                                  },
+                            icon: const Icon(Icons.sync),
+                            label: Text(state.tr('update_db')),
+                          ),
+                          OutlinedButton(
+                            onPressed: state.isSyncing
+                                ? null
+                                : () => state.syncNow(forceFull: true),
+                            child: Text(state.tr('full_sync')),
+                          ),
+                          OutlinedButton.icon(
+                            onPressed: _clearImageCache,
+                            icon: const Icon(
+                              Icons.cleaning_services_outlined,
+                              size: 16,
+                            ),
+                            label: Text(state.tr('clear_image_cache')),
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
                 ),
               ],
 
               if (canLogs) ...[
-                const SizedBox(height: 20),
+                const SizedBox(height: 22),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Text(
-                      state.tr('import_history'),
-                      style: Theme.of(context).textTheme.titleMedium,
+                    _SectionHeader(
+                      icon: Icons.history_rounded,
+                      title: state.tr('import_history'),
                     ),
                     IconButton(
                       icon: const Icon(Icons.refresh),
@@ -494,8 +611,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                   )
                 else if (_syncLogs.isEmpty)
-                  const Card(
-                    child: ListTile(
+                  Container(
+                    decoration: cardBox(),
+                    child: const ListTile(
                       title: Text('История пока пуста'),
                       subtitle: Text('Данные появятся после автоматического импорта.'),
                     ),
@@ -503,7 +621,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 else
                   ..._syncLogs.map((log) {
                     final ok = log.status == 'success';
-                    return Card(
+                    return Container(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      decoration: cardBox(),
                       child: ListTile(
                         leading: Icon(
                           ok ? Icons.check_circle_outline : Icons.error_outline,
@@ -535,6 +655,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
         );
       },
+    );
+  }
+}
+
+class _SectionHeader extends StatelessWidget {
+  final IconData icon;
+  final String title;
+
+  const _SectionHeader({required this.icon, required this.title});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Row(
+      children: [
+        Icon(icon, size: 18, color: colors.primary),
+        const SizedBox(width: 8),
+        Text(
+          title,
+          style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                fontWeight: FontWeight.w700,
+              ),
+        ),
+      ],
     );
   }
 }

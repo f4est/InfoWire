@@ -16,6 +16,12 @@ enum SortMode {
   oldestFirst,
 }
 
+enum ListViewDensity {
+  compact,
+  standard,
+  large,
+}
+
 class AppState extends ChangeNotifier {
   final LocalCacheService cacheService;
   final FirestoreSyncService syncService;
@@ -40,7 +46,11 @@ class AppState extends ChangeNotifier {
   SortMode _sortMode = SortMode.nameAsc;
   ThemeMode _themeMode = ThemeMode.system;
   String _languageCode = 'ru';
-  bool _compactMode = false;
+  ListViewDensity _listDensity = ListViewDensity.standard;
+  bool _showPhotosInList = true;
+  bool _showWireColors = true;
+  bool _hideEmptyWires = false;
+  bool _largeText = false;
   bool _autoSyncOnResume = true;
   bool _watermarkEnabled = true;
   bool _isOffline = false;
@@ -83,7 +93,11 @@ class AppState extends ChangeNotifier {
   SortMode get sortMode => _sortMode;
   ThemeMode get themeMode => _themeMode;
   String get languageCode => _languageCode;
-  bool get compactMode => _compactMode;
+  ListViewDensity get listDensity => _listDensity;
+  bool get showPhotosInList => _showPhotosInList;
+  bool get showWireColors => _showWireColors;
+  bool get hideEmptyWires => _hideEmptyWires;
+  bool get largeText => _largeText;
   bool get autoSyncOnResume => _autoSyncOnResume;
   bool get isOffline => _isOffline;
   bool get isScreenProtected =>
@@ -141,7 +155,16 @@ class AppState extends ChangeNotifier {
         _ => ThemeMode.system,
       };
       _languageCode = await cacheService.getLanguageCode();
-      _compactMode = await cacheService.getCompactMode();
+      final densityName = await cacheService.getListDensityName();
+      _listDensity = switch (densityName) {
+        'compact' => ListViewDensity.compact,
+        'large' => ListViewDensity.large,
+        _ => ListViewDensity.standard,
+      };
+      _showPhotosInList = await cacheService.getShowPhotosInList();
+      _showWireColors = await cacheService.getShowWireColors();
+      _hideEmptyWires = await cacheService.getHideEmptyWires();
+      _largeText = await cacheService.getLargeText();
       _autoSyncOnResume = await cacheService.getAutoSyncOnResume();
       _watermarkEnabled = await cacheService.getWatermarkEnabled();
 
@@ -188,10 +211,34 @@ class AppState extends ChangeNotifier {
     await cacheService.setLanguageCode(code);
   }
 
-  Future<void> setCompactMode(bool enabled) async {
-    _compactMode = enabled;
+  Future<void> setListDensity(ListViewDensity density) async {
+    _listDensity = density;
     notifyListeners();
-    await cacheService.setCompactMode(enabled);
+    await cacheService.setListDensityName(density.name);
+  }
+
+  Future<void> setShowPhotosInList(bool enabled) async {
+    _showPhotosInList = enabled;
+    notifyListeners();
+    await cacheService.setShowPhotosInList(enabled);
+  }
+
+  Future<void> setShowWireColors(bool enabled) async {
+    _showWireColors = enabled;
+    notifyListeners();
+    await cacheService.setShowWireColors(enabled);
+  }
+
+  Future<void> setHideEmptyWires(bool enabled) async {
+    _hideEmptyWires = enabled;
+    notifyListeners();
+    await cacheService.setHideEmptyWires(enabled);
+  }
+
+  Future<void> setLargeText(bool enabled) async {
+    _largeText = enabled;
+    notifyListeners();
+    await cacheService.setLargeText(enabled);
   }
 
   Future<void> setAutoSyncOnResume(bool enabled) async {

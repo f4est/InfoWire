@@ -171,76 +171,58 @@ class _ModelDetailScreenState extends State<ModelDetailScreen> {
                   child: _wireTabIndex == 0
                       ? Column(
                           key: const ValueKey<int>(0),
-                          children: [
-                            _WireCard(
+                          children: _buildWireCards(context, [
+                            (
                               title: 'Провод стартера',
                               icon: Icons.bolt_outlined,
                               field: current.starter,
-                              onPhotoTap: (url, title) =>
-                                  _openFullScreenPhoto(context, url, title: title),
                             ),
-                            _WireCard(
+                            (
                               title: 'Провод бензонасоса',
                               icon: Icons.local_gas_station_outlined,
                               field: current.fuelPump,
-                              onPhotoTap: (url, title) =>
-                                  _openFullScreenPhoto(context, url, title: title),
                             ),
-                            _WireCard(
+                            (
                               title: 'Провод зажигания',
                               icon: Icons.key_outlined,
                               field: current.ignition,
-                              onPhotoTap: (url, title) =>
-                                  _openFullScreenPhoto(context, url, title: title),
                             ),
-                            _WireCard(
+                            (
                               title: 'Провод плюс (+)',
                               icon: Icons.add_circle_outline,
                               field: current.plus,
-                              onPhotoTap: (url, title) =>
-                                  _openFullScreenPhoto(context, url, title: title),
                             ),
-                            _WireCard(
+                            (
                               title: 'Провод минус (-)',
                               icon: Icons.remove_circle_outline,
                               field: current.minus,
-                              onPhotoTap: (url, title) =>
-                                  _openFullScreenPhoto(context, url, title: title),
                             ),
-                          ],
+                          ]),
                         )
                       : Column(
                           key: const ValueKey<int>(1),
-                          children: [
-                            _WireCard(
+                          children: _buildWireCards(context, [
+                            (
                               title: 'CAN-H',
                               icon: Icons.hub_outlined,
                               field: current.canH,
-                              onPhotoTap: (url, title) =>
-                                  _openFullScreenPhoto(context, url, title: title),
                             ),
-                            _WireCard(
+                            (
                               title: 'CAN-L',
                               icon: Icons.account_tree_outlined,
                               field: current.canL,
-                              onPhotoTap: (url, title) =>
-                                  _openFullScreenPhoto(context, url, title: title),
                             ),
-                            _WireCard(
+                            (
                               title: 'CAN Плюс (+)',
                               icon: Icons.add_circle_outline,
                               field: current.canPlus,
-                              onPhotoTap: (url, title) =>
-                                  _openFullScreenPhoto(context, url, title: title),
                             ),
-                            _WireCard(
+                            (
                               title: 'CAN Минус (-)',
                               icon: Icons.remove_circle_outline,
                               field: current.canMinus,
-                              onPhotoTap: (url, title) =>
-                                  _openFullScreenPhoto(context, url, title: title),
                             ),
-                          ],
+                          ]),
                         ),
                 ),
               ),
@@ -407,6 +389,44 @@ class _ModelDetailScreenState extends State<ModelDetailScreen> {
       SnackBar(content: Text(err ?? 'Модель удалена')),
     );
     Navigator.pop(context);
+  }
+
+  List<Widget> _buildWireCards(
+    BuildContext context,
+    List<({String title, IconData icon, WireField field})> items,
+  ) {
+    final hideEmpty = widget.appState.hideEmptyWires;
+    final showColors = widget.appState.showWireColors;
+    final filtered = hideEmpty
+        ? items.where((i) => i.field.hasAnyContent).toList()
+        : items;
+
+    if (filtered.isEmpty) {
+      return const [
+        Padding(
+          padding: EdgeInsets.symmetric(vertical: 16),
+          child: Center(
+            child: Text(
+              'Нет заполненных проводов в этой категории',
+              style: TextStyle(color: Colors.grey),
+            ),
+          ),
+        ),
+      ];
+    }
+
+    return filtered
+        .map(
+          (i) => _WireCard(
+            title: i.title,
+            icon: i.icon,
+            field: i.field,
+            showColorCapsule: showColors,
+            onPhotoTap: (url, title) =>
+                _openFullScreenPhoto(context, url, title: title),
+          ),
+        )
+        .toList();
   }
 
   void _openFullScreenPhoto(
@@ -689,25 +709,42 @@ class _WireCard extends StatelessWidget {
   final String title;
   final IconData icon;
   final WireField field;
+  final bool showColorCapsule;
   final void Function(String url, String title) onPhotoTap;
 
   const _WireCard({
     required this.title,
     required this.icon,
     required this.field,
+    this.showColorCapsule = true,
     required this.onPhotoTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    final colorSpec = parseWireColorSpec(field.raw);
+    final colorSpec = showColorCapsule ? parseWireColorSpec(field.raw) : null;
     final colors = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    return Card(
+    return Container(
       margin: const EdgeInsets.only(bottom: 8),
-      color: colors.surfaceContainerLow,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(14),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: isDark
+              ? Colors.white.withValues(alpha: 0.06)
+              : colors.outlineVariant.withValues(alpha: 0.3),
+        ),
+        boxShadow: isDark
+            ? null
+            : [
+                BoxShadow(
+                  color: const Color(0xFF0F172A).withValues(alpha: 0.035),
+                  blurRadius: 8,
+                  offset: const Offset(0, 2),
+                ),
+              ],
       ),
       child: Padding(
         padding: const EdgeInsets.all(12),
