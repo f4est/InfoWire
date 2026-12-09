@@ -1,13 +1,66 @@
 package com.infowire.infowire
 
+import android.os.Build
 import android.os.Bundle
+import android.os.Debug
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.plugin.common.MethodChannel
+import java.io.File
 
 class MainActivity : FlutterActivity() {
+    private val securityChannel = "com.infowire/security"
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         // Block screenshots, screen recording, and recent-apps preview
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+
+        // Android 12+ (API 31): hide non-system overlay windows (blocks screen OCR/copy tools)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            window.setHideOverlayWindows(true)
+        }
+    }
+
+    override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
+        super.configureFlutterEngine(flutterEngine)
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, securityChannel)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "checkEnvironment" -> {
+                        result.success(
+                            mapOf(
+                                "isDebuggerConnected" to Debug.isDebuggerConnected(),
+                                "isRooted" to hasRootIndicators(),
+                            )
+                        )
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+    }
+
+    private fun hasRootIndicators(): Boolean {
+        val paths = arrayOf(
+            "/system/app/Superuser.apk",
+            "/sbin/su",
+            "/system/bin/su",
+            "/system/xbin/su",
+            "/data/local/xbin/su",
+            "/data/local/bin/su",
+            "/system/sd/xbin/su",
+            "/system/bin/failsafe/su",
+            "/data/local/su",
+            "/su/bin/su",
+            "/data/adb/magisk",
+            "/data/local/tmp/frida-server"
+        )
+        for (p in paths) {
+            if (File(p).exists()) return true
+        }
+        val tags = Build.TAGS
+        if (tags != null && tags.contains("test-keys")) return true
+        return false
     }
 }

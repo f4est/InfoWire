@@ -32,6 +32,7 @@ class _InfoWireAppState extends State<InfoWireApp> with WidgetsBindingObserver {
   final _updateService = AppUpdateService();
   final _navKey = GlobalKey<NavigatorState>();
   bool _checkingNightUpdate = false;
+  bool _obscureContent = false;
 
   @override
   void initState() {
@@ -50,6 +51,13 @@ class _InfoWireAppState extends State<InfoWireApp> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    final shouldObscure = state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden;
+    if (shouldObscure != _obscureContent) {
+      setState(() => _obscureContent = shouldObscure);
+    }
+
     if (state == AppLifecycleState.resumed) {
       if (widget.appState.autoSyncOnResume) {
         widget.appState.syncNow(silent: true);
@@ -226,6 +234,17 @@ class _InfoWireAppState extends State<InfoWireApp> with WidgetsBindingObserver {
           theme: buildTheme(lightScheme),
           darkTheme: buildTheme(darkScheme),
           themeMode: state.themeMode,
+          builder: (context, child) {
+            if (_obscureContent && state.isLoggedIn) {
+              return ColoredBox(
+                color: Theme.of(context).colorScheme.surface,
+                child: const Center(
+                  child: Icon(Icons.lock_outline, size: 54),
+                ),
+              );
+            }
+            return child ?? const SizedBox.shrink();
+          },
           home: homeWidget,
         );
       },

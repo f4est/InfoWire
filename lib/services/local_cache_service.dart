@@ -1,9 +1,12 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
+import 'package:crypto/crypto.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/car_model.dart';
 import '../models/tracker_guide.dart';
+import '../utils/local_cipher.dart';
 
 class LocalCacheService {
   static const _cacheFileName = 'car_models_cache.json';
@@ -20,6 +23,18 @@ class LocalCacheService {
   static const _keyAutoSyncOnResume = 'app_auto_sync_resume';
   static const _keyWatermarkEnabled = 'app_watermark_enabled';
 
+  Future<String> _getDeviceSecret() async {
+    final prefs = await SharedPreferences.getInstance();
+    var id = prefs.getString('auth_device_install_id');
+    if (id == null || id.isEmpty) {
+      final rand = Random.secure();
+      final bytes = List<int>.generate(16, (_) => rand.nextInt(256));
+      id = sha256.convert(bytes).toString().substring(0, 16);
+      await prefs.setString('auth_device_install_id', id);
+    }
+    return id;
+  }
+
   Future<File> _getCacheFile() async {
     final dir = await getApplicationDocumentsDirectory();
     return File('${dir.path}/$_cacheFileName');
@@ -29,8 +44,10 @@ class LocalCacheService {
     try {
       final file = await _getCacheFile();
       if (!await file.exists()) return [];
-      final content = await file.readAsString();
-      if (content.trim().isEmpty) return [];
+      final raw = await file.readAsString();
+      final secret = await _getDeviceSecret();
+      final content = LocalCipher.decryptText(raw, secret);
+      if (content == null || content.trim().isEmpty) return [];
       final decoded = jsonDecode(content);
       if (decoded is! List) return [];
       return decoded
@@ -45,8 +62,10 @@ class LocalCacheService {
   Future<void> saveCachedModels(List<CarModel> models) async {
     try {
       final file = await _getCacheFile();
+      final secret = await _getDeviceSecret();
       final encoded = jsonEncode(models.map((m) => m.toCacheJson()).toList());
-      await file.writeAsString(encoded, flush: true);
+      final encrypted = LocalCipher.encryptText(encoded, secret);
+      await file.writeAsString(encrypted, flush: true);
     } catch (_) {
       // Ignore cache write errors so UI never blocks
     }
@@ -182,8 +201,10 @@ class LocalCacheService {
     try {
       final file = await _getTrackersCacheFile();
       if (!await file.exists()) return [];
-      final content = await file.readAsString();
-      if (content.trim().isEmpty) return [];
+      final raw = await file.readAsString();
+      final secret = await _getDeviceSecret();
+      final content = LocalCipher.decryptText(raw, secret);
+      if (content == null || content.trim().isEmpty) return [];
       final decoded = jsonDecode(content);
       if (decoded is! List) return [];
       return decoded
@@ -198,8 +219,10 @@ class LocalCacheService {
   Future<void> saveCachedTrackers(List<TrackerGuide> guides) async {
     try {
       final file = await _getTrackersCacheFile();
+      final secret = await _getDeviceSecret();
       final encoded = jsonEncode(guides.map((g) => g.toCacheJson()).toList());
-      await file.writeAsString(encoded, flush: true);
+      final encrypted = LocalCipher.encryptText(encoded, secret);
+      await file.writeAsString(encrypted, flush: true);
     } catch (_) {}
   }
 }

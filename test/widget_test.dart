@@ -4,6 +4,7 @@ import 'package:infowire/models/app_user.dart';
 import 'package:infowire/models/car_model.dart';
 import 'package:infowire/models/tracker_guide.dart';
 import 'package:infowire/services/auth_service.dart';
+import 'package:infowire/utils/local_cipher.dart';
 import 'package:infowire/utils/normalizer.dart';
 import 'package:infowire/utils/wire_colors.dart';
 
@@ -161,5 +162,17 @@ void main() {
     expect(user.isSuperAdmin, isFalse);
     expect(user.permissions.canDeleteCar, isTrue);
     expect(user.permissions.canDirectEdit, isFalse);
+  });
+
+  test('LocalCipher encrypts, verifies HMAC, and decrypts device-bound cache', () {
+    const plain = '[{"brand":"Toyota","model":"Camry"}]';
+    const secret = 'device_abc_123';
+    final encrypted = LocalCipher.encryptText(plain, secret);
+
+    expect(encrypted.startsWith('IWENC1:'), isTrue);
+    expect(encrypted.contains('Toyota'), isFalse);
+    expect(LocalCipher.decryptText(encrypted, secret), plain);
+    expect(LocalCipher.decryptText(encrypted, 'wrong_device'), isNull);
+    expect(LocalCipher.decryptText(plain, secret), plain);
   });
 }

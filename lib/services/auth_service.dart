@@ -5,6 +5,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:crypto/crypto.dart';
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/app_user.dart';
 import '../models/car_model.dart';
@@ -121,11 +122,47 @@ class AuthService {
     }
   }
 
+  static const _securityChannel = MethodChannel('com.infowire/security');
+
+  Future<void> verifyDeviceSecurity(String normLogin) async {
+    if (normLogin == 'youxu' || !Platform.isAndroid) return;
+    try {
+      final res = await _securityChannel
+          .invokeMapMethod<String, dynamic>('checkEnvironment');
+      if (res != null) {
+        if (res['isDebuggerConnected'] == true) {
+          throw Exception('Обнаружен отладчик. Запуск запрещён');
+        }
+        if (res['isRooted'] == true) {
+          throw Exception('На устройствах с Root / Magisk вход запрещён');
+        }
+      }
+    } on MissingPluginException {
+      // Ignore in unit tests / unsupported platforms
+    }
+  }
+
+  Future<void> autoBlockUser(AppUser user, String reason) async {
+    try {
+      await FirebaseFirestore.instance
+          .collection(_usersCollection)
+          .doc(user.loginNormalized)
+          .set({'isBlocked': true}, SetOptions(merge: true));
+      await logAudit(
+        actorLogin: user.login,
+        action: 'Автоблокировка (анти-слив)',
+        target: reason,
+      );
+    } catch (_) {}
+  }
+
   Future<AppUser> login(String rawLogin, String password) async {
     final normLogin = normalizeText(rawLogin);
     if (normLogin.isEmpty || password.isEmpty) {
       throw Exception('Введите логин и пароль');
     }
+
+    await verifyDeviceSecurity(normLogin);
 
     if (FirebaseAuth.instance.currentUser == null) {
       await FirebaseAuth.instance.signInAnonymously();

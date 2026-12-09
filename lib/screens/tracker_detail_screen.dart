@@ -59,9 +59,12 @@ class TrackerDetailScreen extends StatelessWidget {
                 ),
             ],
           ),
-          body: SecurityWatermark(
-            login: watermarkLogin,
-            child: ListView(
+          body: ExcludeSemantics(
+            excluding: !canCopy,
+            child: SecurityWatermark(
+              login: watermarkLogin,
+              enabled: appState.effectiveWatermarkEnabled,
+              child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
                 Card(
@@ -151,6 +154,7 @@ class TrackerDetailScreen extends StatelessWidget {
               ],
             ],
             ),
+          ),
           ),
         );
       },

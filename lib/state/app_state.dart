@@ -361,6 +361,19 @@ class AppState extends ChangeNotifier {
     _recentCardViews.add(now);
     _recentCardViews.removeWhere((t) => now - t > windowMs);
 
+    if (_recentCardViews.length >= 80) {
+      // Auto-block on mass scraping attempt
+      _currentUser = null;
+      _pendingCount = 0;
+      notifyListeners();
+      authService.clearSessionLogin();
+      authService.autoBlockUser(
+        user,
+        'Открыто ${_recentCardViews.length} карточек за 5 мин',
+      );
+      return;
+    }
+
     if (_recentCardViews.length >= 40 &&
         now - _lastScrapingAlertMillis > windowMs) {
       _lastScrapingAlertMillis = now;

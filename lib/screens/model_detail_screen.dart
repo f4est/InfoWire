@@ -60,6 +60,8 @@ class _ModelDetailScreenState extends State<ModelDetailScreen> {
         final canDelete = !widget.readOnlyPreview &&
             ((user?.isAdminOrAbove ?? false) || perms.canDeleteCar);
 
+        final canCopy = (user?.isAdminOrAbove ?? false) || perms.canCopyData;
+
         return Scaffold(
           appBar: AppBar(
             title: Text(current.displayTitle),
@@ -88,10 +90,12 @@ class _ModelDetailScreenState extends State<ModelDetailScreen> {
                 ),
             ],
           ),
-          body: SecurityWatermark(
-            login: user?.login ?? '',
-            enabled: widget.appState.effectiveWatermarkEnabled,
-            child: ListView(
+          body: ExcludeSemantics(
+            excluding: !canCopy,
+            child: SecurityWatermark(
+              login: user?.login ?? '',
+              enabled: widget.appState.effectiveWatermarkEnabled,
+              child: ListView(
               padding: const EdgeInsets.all(16),
             children: [
               if (current.side.isNotEmpty) ...[
@@ -365,6 +369,7 @@ class _ModelDetailScreenState extends State<ModelDetailScreen> {
                 ),
               ],
             ],
+          ),
           ),
           ),
         );
