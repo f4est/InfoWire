@@ -143,7 +143,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
         final user = state.currentUser;
         final perms = state.permissions;
         final isAdmin = user?.isAdminOrAbove ?? false;
-        final isSuperAdmin = user?.isSuperAdmin ?? false;
         final canAdminPanel =
             isAdmin || perms.canManageUsers || perms.canApproveChanges;
         final canSync = isAdmin || perms.canSyncDatabase;
@@ -438,7 +437,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       label: '${(state.fontScale * 100).round()}%',
                       onChanged: state.setFontScale,
                     ),
-                    if (isSuperAdmin)
+                    if (isAdmin)
                       SwitchListTile(
                         contentPadding: EdgeInsets.zero,
                         dense: true,

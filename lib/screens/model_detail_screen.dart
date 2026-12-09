@@ -852,7 +852,7 @@ class _WireCard extends StatelessWidget {
                     color: colors.primaryContainer.withValues(alpha: 0.5),
                     borderRadius: BorderRadius.circular(9),
                   ),
-                  child: Icon(icon, size: 17, color: colors.primary),
+                  child: Icon(icon, size: 18, color: colors.primary),
                 ),
                 const SizedBox(width: 9),
                 Expanded(
@@ -862,106 +862,127 @@ class _WireCard extends StatelessWidget {
                   ),
                 ),
                 if (colorSpec != null)
-                  WireColorCapsule(spec: colorSpec, width: 28, height: 11),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 7,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: colors.surfaceContainerHighest
+                          .withValues(alpha: 0.65),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: colors.outlineVariant.withValues(alpha: 0.35),
+                      ),
+                    ),
+                    child: WireColorCapsule(
+                      spec: colorSpec,
+                      width: 52,
+                      height: 16,
+                    ),
+                  ),
               ],
             ),
             const SizedBox(height: 8),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        field.isNotEmpty ? field.raw : 'Не указано',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: field.isNotEmpty
-                              ? FontWeight.w600
-                              : FontWeight.normal,
-                          color: field.isNotEmpty
-                              ? null
-                              : colors.onSurfaceVariant,
+            Text(
+              field.isNotEmpty ? field.raw : 'Не указано',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: field.isNotEmpty
+                    ? FontWeight.w600
+                    : FontWeight.normal,
+                color: field.isNotEmpty ? null : colors.onSurfaceVariant,
+              ),
+            ),
+            if (field.variants.length > 1) ...[
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 6,
+                runSpacing: 4,
+                children: field.variants
+                    .map(
+                      (v) => Chip(
+                        label: Text(
+                          v,
+                          style: const TextStyle(fontSize: 12),
+                        ),
+                        visualDensity: VisualDensity.compact,
+                        materialTapTargetSize:
+                            MaterialTapTargetSize.shrinkWrap,
+                      ),
+                    )
+                    .toList(),
+              ),
+            ],
+            if (field.hasPhoto) ...[
+              const SizedBox(height: 10),
+              GestureDetector(
+                onTap: () => onPhotoTap(field.photoUrl, title),
+                child: Stack(
+                  children: [
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(12),
+                      child: CachedNetworkImage(
+                        imageUrl: field.photoUrl,
+                        height: 195,
+                        width: double.infinity,
+                        memCacheWidth: 900,
+                        fit: BoxFit.cover,
+                        placeholder: (_, _) => Container(
+                          height: 195,
+                          color: colors.surfaceContainerHighest,
+                          child: const Center(
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                            ),
+                          ),
+                        ),
+                        errorWidget: (_, _, _) => Container(
+                          height: 100,
+                          color: colors.surfaceContainerHighest,
+                          child: const Center(
+                            child: Text('Не удалось загрузить фото провода'),
+                          ),
                         ),
                       ),
-                      if (field.variants.length > 1) ...[
-                        const SizedBox(height: 6),
-                        Wrap(
-                          spacing: 6,
-                          runSpacing: 4,
-                          children: field.variants
-                              .map(
-                                (v) => Chip(
-                                  label: Text(
-                                    v,
-                                    style: const TextStyle(fontSize: 12),
-                                  ),
-                                  visualDensity: VisualDensity.compact,
-                                  materialTapTargetSize:
-                                      MaterialTapTargetSize.shrinkWrap,
-                                ),
-                              )
-                              .toList(),
+                    ),
+                    Positioned(
+                      right: 8,
+                      bottom: 8,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 9,
+                          vertical: 4,
                         ),
-                      ],
-                    ],
-                  ),
-                ),
-                if (field.hasPhoto) ...[
-                  const SizedBox(width: 10),
-                  GestureDetector(
-                    onTap: () => onPhotoTap(field.photoUrl, title),
-                    child: Stack(
-                      children: [
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(10),
-                          child: CachedNetworkImage(
-                            imageUrl: field.photoUrl,
-                            height: 68,
-                            width: 68,
-                            memCacheWidth: 200,
-                            fit: BoxFit.cover,
-                            placeholder: (_, _) => Container(
-                              height: 68,
-                              width: 68,
-                              color: colors.surfaceContainerHighest,
-                              child: const Center(
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2,
-                                ),
-                              ),
-                            ),
-                            errorWidget: (_, _, _) => Container(
-                              height: 68,
-                              width: 68,
-                              color: colors.surfaceContainerHighest,
-                              child: const Icon(Icons.broken_image_outlined),
-                            ),
-                          ),
+                        decoration: BoxDecoration(
+                          color: Colors.black.withValues(alpha: 0.62),
+                          borderRadius: BorderRadius.circular(8),
                         ),
-                        Positioned(
-                          right: 4,
-                          bottom: 4,
-                          child: Container(
-                            padding: const EdgeInsets.all(3),
-                            decoration: BoxDecoration(
-                              color: Colors.black54,
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: const Icon(
+                        child: const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
                               Icons.zoom_in,
-                              size: 13,
+                              size: 15,
                               color: Colors.white,
                             ),
-                          ),
+                            SizedBox(width: 4),
+                            Text(
+                              'Увеличить',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
                         ),
-                      ],
+                      ),
                     ),
-                  ),
-                ],
-              ],
-            ),
+                  ],
+                ),
+              ),
+            ],
           ],
         ),
       ),

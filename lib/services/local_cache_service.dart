@@ -237,7 +237,7 @@ class LocalCacheService {
 
   Future<bool> getWatermarkEnabled() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(_keyWatermarkEnabled) ?? true;
+    return prefs.getBool(_keyWatermarkEnabled) ?? false;
   }
 
   Future<void> setWatermarkEnabled(bool enabled) async {

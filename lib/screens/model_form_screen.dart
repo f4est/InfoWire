@@ -114,7 +114,12 @@ class _ModelFormScreenState extends State<ModelFormScreen> {
   }
 
   Future<String?> _pickCompressUpload(ImageSource source) async {
-    final picked = await _picker.pickImage(source: source);
+    final picked = await _picker.pickImage(
+      source: source,
+      maxWidth: 1280,
+      maxHeight: 1280,
+      imageQuality: 80,
+    );
     if (picked == null) return null;
     final cfg = await widget.appState.cacheService.getCloudinaryConfig();
     return _cloudinary.compressAndUpload(

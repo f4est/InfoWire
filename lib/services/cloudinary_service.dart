@@ -11,6 +11,8 @@ class CloudinaryService {
     required File sourceFile,
     required String cloudName,
     required String uploadPreset,
+    int maxDimension = 1080,
+    int quality = 62,
   }) async {
     if (cloudName.trim().isEmpty || uploadPreset.trim().isEmpty) {
       throw Exception(
@@ -20,15 +22,15 @@ class CloudinaryService {
 
     final tempDir = await getTemporaryDirectory();
     final targetPath =
-        '${tempDir.path}/upload_${DateTime.now().millisecondsSinceEpoch}.jpg';
+        '${tempDir.path}/upload_${DateTime.now().millisecondsSinceEpoch}.webp';
 
     final compressed = await FlutterImageCompress.compressAndGetFile(
       sourceFile.absolute.path,
       targetPath,
-      minWidth: 1280,
-      minHeight: 1280,
-      quality: 75,
-      format: CompressFormat.jpeg,
+      minWidth: maxDimension,
+      minHeight: maxDimension,
+      quality: quality,
+      format: CompressFormat.webp,
     );
 
     final fileToUpload = compressed != null ? File(compressed.path) : sourceFile;

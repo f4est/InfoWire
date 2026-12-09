@@ -50,7 +50,12 @@ class BrandModelPickerScreenState extends State<BrandModelPickerScreen> {
   }
 
   Future<void> _uploadBrandLogo(String brand) async {
-    final picked = await _picker.pickImage(source: ImageSource.gallery);
+    final picked = await _picker.pickImage(
+      source: ImageSource.gallery,
+      maxWidth: 512,
+      maxHeight: 512,
+      imageQuality: 80,
+    );
     if (picked == null) return;
 
     setState(() => _uploadingBrandLogo = true);
@@ -60,6 +65,8 @@ class BrandModelPickerScreenState extends State<BrandModelPickerScreen> {
         sourceFile: File(picked.path),
         cloudName: cfg.cloudName,
         uploadPreset: cfg.uploadPreset,
+        maxDimension: 360,
+        quality: 65,
       );
       await widget.appState.saveBrandLogo(brand, url);
       if (!mounted) return;

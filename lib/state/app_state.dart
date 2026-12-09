@@ -39,6 +39,7 @@ class AppState extends ChangeNotifier {
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _trackersSub;
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _logosSub;
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _userSub;
+  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _settingsSub;
   String _listeningLogin = '';
   bool _listeningPending = false;
 
@@ -62,7 +63,7 @@ class AppState extends ChangeNotifier {
   bool _hideEmptyWires = false;
   double _fontScale = 1.0;
   bool _autoSyncOnResume = true;
-  bool _watermarkEnabled = true;
+  bool _watermarkEnabled = false;
   bool _isOffline = false;
 
   // Multi-select include/exclude filters
@@ -112,8 +113,7 @@ class AppState extends ChangeNotifier {
   bool get isOffline => _isOffline;
   bool get isScreenProtected =>
       !((_currentUser?.isSuperAdmin ?? false) || permissions.canScreenshot);
-  bool get effectiveWatermarkEnabled =>
-      (_currentUser?.isSuperAdmin ?? false) ? _watermarkEnabled : true;
+  bool get effectiveWatermarkEnabled => _watermarkEnabled;
   bool get rawWatermarkEnabled => _watermarkEnabled;
 
   String tr(String key) => AppStrings.get(_languageCode, key);
@@ -265,6 +265,21 @@ class AppState extends ChangeNotifier {
     _watermarkEnabled = enabled;
     notifyListeners();
     await cacheService.setWatermarkEnabled(enabled);
+    if (syncService.isFirebaseReady) {
+      try {
+        await FirebaseFirestore.instance
+            .collection('app_settings')
+            .doc('global')
+            .set(
+          {
+            'watermarkEnabled': enabled,
+            'updatedBy': _currentUser?.login ?? '',
+            'updatedAt': FieldValue.serverTimestamp(),
+          },
+          SetOptions(merge: true),
+        );
+      } catch (_) {}
+    }
   }
 
   Future<void> login(String loginText, String password) async {
@@ -486,6 +501,23 @@ class AppState extends ChangeNotifier {
       } else {
         _pendingCount = 0;
       }
+
+      _settingsSub = db
+          .collection('app_settings')
+          .doc('global')
+          .snapshots()
+          .listen(
+        (doc) async {
+          if (!doc.exists || doc.data() == null) return;
+          final enabled = doc.data()!['watermarkEnabled'] == true;
+          if (_watermarkEnabled != enabled) {
+            _watermarkEnabled = enabled;
+            await cacheService.setWatermarkEnabled(enabled);
+            notifyListeners();
+          }
+        },
+        onError: (_) {},
+      );
     } catch (_) {
       // Ignore if Firestore is unavailable
     }
@@ -502,6 +534,8 @@ class AppState extends ChangeNotifier {
     _logosSub = null;
     _userSub?.cancel();
     _userSub = null;
+    _settingsSub?.cancel();
+    _settingsSub = null;
     _listeningLogin = '';
     _listeningPending = false;
   }
@@ -517,6 +551,8 @@ class AppState extends ChangeNotifier {
     _logosSub = null;
     await _userSub?.cancel();
     _userSub = null;
+    await _settingsSub?.cancel();
+    _settingsSub = null;
     _listeningLogin = '';
     _listeningPending = false;
   }
