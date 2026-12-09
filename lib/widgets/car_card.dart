@@ -63,12 +63,12 @@ class CarCard extends StatelessWidget {
     );
 
     if (density == ListViewDensity.large) {
-      return _buildLargeOlxCard(context, decoration);
+      return _buildLargeCard(context, decoration);
     }
     return _buildRowCard(context, decoration);
   }
 
-  Widget _buildLargeOlxCard(BuildContext context, BoxDecoration decoration) {
+  Widget _buildLargeCard(BuildContext context, BoxDecoration decoration) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final wires = _wireEntries;

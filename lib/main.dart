@@ -244,10 +244,10 @@ class _InfoWireAppState extends State<InfoWireApp> with WidgetsBindingObserver {
               );
             }
             final content = child ?? const SizedBox.shrink();
-            if (!state.largeText) return content;
+            if ((state.fontScale - 1.0).abs() < 0.01) return content;
             final mq = MediaQuery.of(context);
             return MediaQuery(
-              data: mq.copyWith(textScaler: const TextScaler.linear(1.14)),
+              data: mq.copyWith(textScaler: TextScaler.linear(state.fontScale)),
               child: content,
             );
           },

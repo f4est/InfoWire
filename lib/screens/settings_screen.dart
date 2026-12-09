@@ -377,7 +377,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           ),
                           ButtonSegment(
                             value: ListViewDensity.large,
-                            label: Text('Крупный (OLX)'),
+                            label: Text('Крупный'),
                           ),
                         ],
                         selected: {state.listDensity},
@@ -411,13 +411,32 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       value: state.hideEmptyWires,
                       onChanged: state.setHideEmptyWires,
                     ),
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      dense: true,
-                      title: const Text('Крупный текст'),
-                      subtitle: const Text('Увеличить шрифт по всему приложению'),
-                      value: state.largeText,
-                      onChanged: state.setLargeText,
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'Размер шрифта',
+                            style: Theme.of(context).textTheme.bodyMedium,
+                          ),
+                        ),
+                        Text(
+                          '${(state.fontScale * 100).round()}%',
+                          style:
+                              Theme.of(context).textTheme.labelLarge?.copyWith(
+                                    color: colors.primary,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                        ),
+                      ],
+                    ),
+                    Slider(
+                      value: state.fontScale.clamp(0.85, 1.30),
+                      min: 0.85,
+                      max: 1.30,
+                      divisions: 9,
+                      label: '${(state.fontScale * 100).round()}%',
+                      onChanged: state.setFontScale,
                     ),
                     if (isSuperAdmin)
                       SwitchListTile(

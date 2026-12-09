@@ -25,6 +25,7 @@ class LocalCacheService {
   static const _keyShowWireColors = 'app_show_wire_colors';
   static const _keyHideEmptyWires = 'app_hide_empty_wires';
   static const _keyLargeText = 'app_large_text';
+  static const _keyFontScale = 'app_font_scale';
   static const _keyAutoSyncOnResume = 'app_auto_sync_resume';
   static const _keyWatermarkEnabled = 'app_watermark_enabled';
 
@@ -210,14 +211,18 @@ class LocalCacheService {
     await prefs.setBool(_keyHideEmptyWires, v);
   }
 
-  Future<bool> getLargeText() async {
+  Future<double> getFontScale() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(_keyLargeText) ?? false;
+    if (prefs.containsKey(_keyFontScale)) {
+      final v = prefs.getDouble(_keyFontScale) ?? 1.0;
+      return v.clamp(0.85, 1.30);
+    }
+    return (prefs.getBool(_keyLargeText) ?? false) ? 1.15 : 1.0;
   }
 
-  Future<void> setLargeText(bool v) async {
+  Future<void> setFontScale(double v) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_keyLargeText, v);
+    await prefs.setDouble(_keyFontScale, v.clamp(0.85, 1.30));
   }
 
   Future<bool> getAutoSyncOnResume() async {

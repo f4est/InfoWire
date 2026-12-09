@@ -50,7 +50,7 @@ class AppState extends ChangeNotifier {
   bool _showPhotosInList = true;
   bool _showWireColors = true;
   bool _hideEmptyWires = false;
-  bool _largeText = false;
+  double _fontScale = 1.0;
   bool _autoSyncOnResume = true;
   bool _watermarkEnabled = true;
   bool _isOffline = false;
@@ -97,7 +97,7 @@ class AppState extends ChangeNotifier {
   bool get showPhotosInList => _showPhotosInList;
   bool get showWireColors => _showWireColors;
   bool get hideEmptyWires => _hideEmptyWires;
-  bool get largeText => _largeText;
+  double get fontScale => _fontScale;
   bool get autoSyncOnResume => _autoSyncOnResume;
   bool get isOffline => _isOffline;
   bool get isScreenProtected =>
@@ -164,7 +164,7 @@ class AppState extends ChangeNotifier {
       _showPhotosInList = await cacheService.getShowPhotosInList();
       _showWireColors = await cacheService.getShowWireColors();
       _hideEmptyWires = await cacheService.getHideEmptyWires();
-      _largeText = await cacheService.getLargeText();
+      _fontScale = await cacheService.getFontScale();
       _autoSyncOnResume = await cacheService.getAutoSyncOnResume();
       _watermarkEnabled = await cacheService.getWatermarkEnabled();
 
@@ -235,10 +235,11 @@ class AppState extends ChangeNotifier {
     await cacheService.setHideEmptyWires(enabled);
   }
 
-  Future<void> setLargeText(bool enabled) async {
-    _largeText = enabled;
+  Future<void> setFontScale(double scale) async {
+    final clamped = scale.clamp(0.85, 1.30);
+    _fontScale = clamped;
     notifyListeners();
-    await cacheService.setLargeText(enabled);
+    await cacheService.setFontScale(clamped);
   }
 
   Future<void> setAutoSyncOnResume(bool enabled) async {
