@@ -3,6 +3,7 @@ import '../models/app_user.dart';
 import '../models/car_model.dart';
 import '../models/pending_change.dart';
 import '../state/app_state.dart';
+import '../utils/normalizer.dart';
 import 'model_detail_screen.dart';
 
 class AdminPanelScreen extends StatefulWidget {
@@ -19,6 +20,18 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
   List<PendingChange> _pending = [];
   List<AuditLogEntry> _auditLogs = [];
   bool _loading = true;
+
+  String _userQuery = '';
+  String _userFilter = 'all';
+  String _userSort = 'role';
+
+  String _reqQuery = '';
+  String _reqFilter = 'all';
+  String _reqSort = 'newest';
+
+  String _auditQuery = '';
+  String _auditFilter = 'all';
+  String _auditSort = 'newest';
 
   @override
   void initState() {
@@ -507,6 +520,228 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
     return '${p(dt.day)}.${p(dt.month)} ${p(dt.hour)}:${p(dt.minute)}';
   }
 
+  Widget _buildTabToolbar({
+    required String searchHint,
+    required String query,
+    required ValueChanged<String> onQueryChanged,
+    required List<({String id, String label})> filters,
+    required String activeFilter,
+    required ValueChanged<String> onFilterChanged,
+    required List<({String id, String label})> sorts,
+    required String activeSort,
+    required ValueChanged<String> onSortChanged,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: TextField(
+                  decoration: InputDecoration(
+                    hintText: searchHint,
+                    prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                    suffixIcon: query.isEmpty
+                        ? null
+                        : IconButton(
+                            icon: const Icon(Icons.close_rounded, size: 18),
+                            onPressed: () => onQueryChanged(''),
+                          ),
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                  ),
+                  onChanged: onQueryChanged,
+                ),
+              ),
+              const SizedBox(width: 8),
+              PopupMenuButton<String>(
+                tooltip: 'Сортировка',
+                initialValue: activeSort,
+                onSelected: onSortChanged,
+                itemBuilder: (_) => sorts
+                    .map(
+                      (s) => CheckedPopupMenuItem<String>(
+                        value: s.id,
+                        checked: activeSort == s.id,
+                        child: Text(s.label),
+                      ),
+                    )
+                    .toList(),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: Theme.of(context)
+                          .colorScheme
+                          .outline
+                          .withValues(alpha: 0.4),
+                    ),
+                  ),
+                  child: const Icon(Icons.sort_rounded, size: 20),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          SizedBox(
+            height: 34,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: filters.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 6),
+              itemBuilder: (_, idx) {
+                final f = filters[idx];
+                return ChoiceChip(
+                  label: Text(f.label, style: const TextStyle(fontSize: 12)),
+                  selected: activeFilter == f.id,
+                  visualDensity: VisualDensity.compact,
+                  onSelected: (_) => onFilterChanged(f.id),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  List<AppUser> _filteredUsers() {
+    final q = normalizeText(_userQuery);
+    final list = _users.where((u) {
+      switch (_userFilter) {
+        case 'admins':
+          if (!u.isAdminOrAbove) return false;
+          break;
+        case 'users':
+          if (u.isAdminOrAbove) return false;
+          break;
+        case 'blocked':
+          if (!u.isBlocked) return false;
+          break;
+        case 'bound':
+          if (u.activeDeviceId.isEmpty) return false;
+          break;
+      }
+      if (q.isEmpty) return true;
+      return normalizeText('${u.login} ${u.deviceName} ${u.role.displayName}')
+          .contains(q);
+    }).toList();
+
+    list.sort((a, b) {
+      switch (_userSort) {
+        case 'name':
+          return a.loginNormalized.compareTo(b.loginNormalized);
+        case 'lastLogin':
+          return b.lastLoginMillis.compareTo(a.lastLoginMillis);
+        case 'role':
+        default:
+          int rank(UserRole r) => switch (r) {
+                UserRole.superAdmin => 0,
+                UserRole.admin => 1,
+                UserRole.user => 2,
+              };
+          final rCmp = rank(a.role).compareTo(rank(b.role));
+          if (rCmp != 0) return rCmp;
+          return a.loginNormalized.compareTo(b.loginNormalized);
+      }
+    });
+    return list;
+  }
+
+  List<PendingChange> _filteredPending() {
+    final q = normalizeText(_reqQuery);
+    final list = _pending.where((req) {
+      if (_reqFilter == 'add' && !req.isAdd) return false;
+      if (_reqFilter == 'edit' && req.isAdd) return false;
+      if (q.isEmpty) return true;
+      return normalizeText(
+        '${req.car.displayTitle} ${req.proposedBy} ${req.type}',
+      ).contains(q);
+    }).toList();
+
+    list.sort((a, b) {
+      switch (_reqSort) {
+        case 'oldest':
+          return a.createdAtMillis.compareTo(b.createdAtMillis);
+        case 'author':
+          return a.proposedBy.toLowerCase().compareTo(
+                b.proposedBy.toLowerCase(),
+              );
+        case 'newest':
+        default:
+          return b.createdAtMillis.compareTo(a.createdAtMillis);
+      }
+    });
+    return list;
+  }
+
+  List<AuditLogEntry> _filteredAudit() {
+    final q = normalizeText(_auditQuery);
+    final list = _auditLogs.where((log) {
+      final act = normalizeText(log.action);
+      switch (_auditFilter) {
+        case 'auth':
+          if (!act.contains('вход') &&
+              !act.contains('выход') &&
+              !act.contains('устройств') &&
+              !act.contains('пользовател') &&
+              !act.contains('блок')) {
+            return false;
+          }
+          break;
+        case 'changes':
+          if (!act.contains('модел') &&
+              !act.contains('заяв') &&
+              !act.contains('импорт') &&
+              !act.contains('одобр') &&
+              !act.contains('отклон') &&
+              !act.contains('добав') &&
+              !act.contains('редакт') &&
+              !act.contains('удал')) {
+            return false;
+          }
+          break;
+        case 'security':
+          if (!act.contains('скрин') &&
+              !act.contains('копир') &&
+              !act.contains('прав') &&
+              !act.contains('доступ') &&
+              !act.contains('роль') &&
+              !act.contains('парол')) {
+            return false;
+          }
+          break;
+      }
+      if (q.isEmpty) return true;
+      return normalizeText('${log.actorLogin} ${log.action} ${log.target}')
+          .contains(q);
+    }).toList();
+
+    list.sort((a, b) {
+      switch (_auditSort) {
+        case 'oldest':
+          return a.timestampMillis.compareTo(b.timestampMillis);
+        case 'actor':
+          return a.actorLogin.toLowerCase().compareTo(
+                b.actorLogin.toLowerCase(),
+              );
+        case 'newest':
+        default:
+          return b.timestampMillis.compareTo(a.timestampMillis);
+      }
+    });
+    return list;
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
@@ -539,11 +774,46 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                 children: [
                   // 1. Users Tab
                   canUsers
-                      ? ListView.builder(
-                          padding: const EdgeInsets.fromLTRB(12, 12, 12, 92),
-                          itemCount: _users.length,
-                          itemBuilder: (_, i) {
-                            final u = _users[i];
+                      ? Builder(
+                          builder: (_) {
+                            final users = _filteredUsers();
+                            return Column(
+                              children: [
+                                _buildTabToolbar(
+                                  searchHint: 'Поиск по логину или устройству',
+                                  query: _userQuery,
+                                  onQueryChanged: (v) =>
+                                      setState(() => _userQuery = v),
+                                  filters: const [
+                                    (id: 'all', label: 'Все'),
+                                    (id: 'admins', label: 'Админы'),
+                                    (id: 'users', label: 'Пользователи'),
+                                    (id: 'bound', label: 'С устройством'),
+                                    (id: 'blocked', label: 'Заблокированные'),
+                                  ],
+                                  activeFilter: _userFilter,
+                                  onFilterChanged: (v) =>
+                                      setState(() => _userFilter = v),
+                                  sorts: const [
+                                    (id: 'role', label: 'По роли'),
+                                    (id: 'name', label: 'По логину (А-Я)'),
+                                    (id: 'lastLogin', label: 'По последнему входу'),
+                                  ],
+                                  activeSort: _userSort,
+                                  onSortChanged: (v) =>
+                                      setState(() => _userSort = v),
+                                ),
+                                Expanded(
+                                  child: users.isEmpty
+                                      ? const Center(
+                                          child: Text('Пользователи не найдены'),
+                                        )
+                                      : ListView.builder(
+                                          padding: const EdgeInsets.fromLTRB(
+                                              12, 8, 12, 92),
+                                          itemCount: users.length,
+                                          itemBuilder: (_, i) {
+                                            final u = users[i];
                             return Card(
                               margin: const EdgeInsets.only(bottom: 8),
                               child: ListTile(
@@ -611,6 +881,11 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                                     : const Icon(Icons.tune_rounded),
                               ),
                             );
+                                          },
+                                        ),
+                                ),
+                              ],
+                            );
                           },
                         )
                       : const Center(
@@ -618,13 +893,45 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                         ),
 
                   // 2. Pending Changes Tab
-                  _pending.isEmpty
-                      ? const Center(child: Text('Новых заявок нет'))
-                      : ListView.builder(
-                          padding: const EdgeInsets.all(12),
-                          itemCount: _pending.length,
-                          itemBuilder: (_, i) {
-                            final req = _pending[i];
+                  Builder(
+                    builder: (_) {
+                      final pending = _filteredPending();
+                      return Column(
+                        children: [
+                          _buildTabToolbar(
+                            searchHint: 'Поиск по авто или автору заявки',
+                            query: _reqQuery,
+                            onQueryChanged: (v) => setState(() => _reqQuery = v),
+                            filters: const [
+                              (id: 'all', label: 'Все'),
+                              (id: 'add', label: 'Добавление'),
+                              (id: 'edit', label: 'Редактирование'),
+                            ],
+                            activeFilter: _reqFilter,
+                            onFilterChanged: (v) =>
+                                setState(() => _reqFilter = v),
+                            sorts: const [
+                              (id: 'newest', label: 'Сначала новые'),
+                              (id: 'oldest', label: 'Сначала старые'),
+                              (id: 'author', label: 'По автору'),
+                            ],
+                            activeSort: _reqSort,
+                            onSortChanged: (v) => setState(() => _reqSort = v),
+                          ),
+                          Expanded(
+                            child: pending.isEmpty
+                                ? Center(
+                                    child: Text(
+                                      _pending.isEmpty
+                                          ? 'Новых заявок нет'
+                                          : 'Ничего не найдено',
+                                    ),
+                                  )
+                                : ListView.builder(
+                                    padding: const EdgeInsets.all(12),
+                                    itemCount: pending.length,
+                                    itemBuilder: (_, i) {
+                                      final req = pending[i];
                             CarModel? existing;
                             if (!req.isAdd) {
                               for (final m in widget.appState.allModels) {
@@ -750,38 +1057,86 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                                 ),
                               ),
                             );
-                          },
-                        ),
+                                    },
+                                  ),
+                          ),
+                        ],
+                      );
+                    },
+                  ),
 
                   // 3. Audit Log Tab
-                  _auditLogs.isEmpty
-                      ? const Center(child: Text('Событий пока нет'))
-                      : ListView.builder(
-                          padding: const EdgeInsets.all(12),
-                          itemCount: _auditLogs.length,
-                          itemBuilder: (_, i) {
-                            final log = _auditLogs[i];
-                            return Card(
-                              margin: const EdgeInsets.only(bottom: 6),
-                              child: ListTile(
-                                dense: true,
-                                title: Text(
-                                  '${log.actorLogin}: ${log.action}',
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w600,
+                  Builder(
+                    builder: (_) {
+                      final logs = _filteredAudit();
+                      return Column(
+                        children: [
+                          _buildTabToolbar(
+                            searchHint: 'Поиск по действию, логину или объекту',
+                            query: _auditQuery,
+                            onQueryChanged: (v) =>
+                                setState(() => _auditQuery = v),
+                            filters: const [
+                              (id: 'all', label: 'Все'),
+                              (id: 'auth', label: 'Вход и аккаунты'),
+                              (id: 'changes', label: 'База и заявки'),
+                              (id: 'security', label: 'Права и защита'),
+                            ],
+                            activeFilter: _auditFilter,
+                            onFilterChanged: (v) =>
+                                setState(() => _auditFilter = v),
+                            sorts: const [
+                              (id: 'newest', label: 'Сначала новые'),
+                              (id: 'oldest', label: 'Сначала старые'),
+                              (id: 'actor', label: 'По автору'),
+                            ],
+                            activeSort: _auditSort,
+                            onSortChanged: (v) =>
+                                setState(() => _auditSort = v),
+                          ),
+                          Expanded(
+                            child: logs.isEmpty
+                                ? Center(
+                                    child: Text(
+                                      _auditLogs.isEmpty
+                                          ? 'Событий пока нет'
+                                          : 'События не найдены',
+                                    ),
+                                  )
+                                : ListView.builder(
+                                    padding: const EdgeInsets.all(12),
+                                    itemCount: logs.length,
+                                    itemBuilder: (_, i) {
+                                      final log = logs[i];
+                                      return Card(
+                                        margin:
+                                            const EdgeInsets.only(bottom: 6),
+                                        child: ListTile(
+                                          dense: true,
+                                          title: Text(
+                                            '${log.actorLogin}: ${log.action}',
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                          subtitle: log.target.isNotEmpty
+                                              ? Text(log.target)
+                                              : null,
+                                          trailing: Text(
+                                            _formatTime(log.timestampMillis),
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .bodySmall,
+                                          ),
+                                        ),
+                                      );
+                                    },
                                   ),
-                                ),
-                                subtitle: log.target.isNotEmpty
-                                    ? Text(log.target)
-                                    : null,
-                                trailing: Text(
-                                  _formatTime(log.timestampMillis),
-                                  style: Theme.of(context).textTheme.bodySmall,
-                                ),
-                              ),
-                            );
-                          },
-                        ),
+                          ),
+                        ],
+                      );
+                    },
+                  ),
                 ],
               ),
         floatingActionButton: canUsers

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../state/app_state.dart';
 import 'admin_panel_screen.dart';
 import 'brand_model_picker_screen.dart';
@@ -17,6 +18,8 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> {
   int _selectedIndex = 0;
+  final GlobalKey<BrandModelPickerScreenState> _pickerKey = GlobalKey();
+  int _pickerTabIndex = -1;
 
   @override
   Widget build(BuildContext context) {
@@ -35,6 +38,7 @@ class _HomeShellState extends State<HomeShell> {
 
         final pages = <Widget>[];
         final destinations = <NavigationDestination>[];
+        _pickerTabIndex = -1;
 
         if (showCars) {
           pages.add(CatalogScreen(appState: state));
@@ -45,7 +49,10 @@ class _HomeShellState extends State<HomeShell> {
               label: state.tr('tab_catalog'),
             ),
           );
-          pages.add(BrandModelPickerScreen(appState: state));
+          _pickerTabIndex = pages.length;
+          pages.add(
+            BrandModelPickerScreen(key: _pickerKey, appState: state),
+          );
           destinations.add(
             NavigationDestination(
               icon: const Icon(Icons.manage_search_outlined),
@@ -96,16 +103,31 @@ class _HomeShellState extends State<HomeShell> {
 
         final safeIndex = _selectedIndex.clamp(0, pages.length - 1);
 
-        return Scaffold(
-          body: IndexedStack(
-            index: safeIndex,
-            children: pages,
-          ),
-          bottomNavigationBar: NavigationBar(
-            selectedIndex: safeIndex,
-            onDestinationSelected: (idx) =>
-                setState(() => _selectedIndex = idx),
-            destinations: destinations,
+        return PopScope(
+          canPop: false,
+          onPopInvokedWithResult: (didPop, _) {
+            if (didPop) return;
+            if (safeIndex == _pickerTabIndex &&
+                (_pickerKey.currentState?.handleBack() ?? false)) {
+              return;
+            }
+            if (safeIndex != 0) {
+              setState(() => _selectedIndex = 0);
+              return;
+            }
+            SystemNavigator.pop();
+          },
+          child: Scaffold(
+            body: IndexedStack(
+              index: safeIndex,
+              children: pages,
+            ),
+            bottomNavigationBar: NavigationBar(
+              selectedIndex: safeIndex,
+              onDestinationSelected: (idx) =>
+                  setState(() => _selectedIndex = idx),
+              destinations: destinations,
+            ),
           ),
         );
       },

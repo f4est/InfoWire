@@ -15,10 +15,10 @@ class BrandModelPickerScreen extends StatefulWidget {
   const BrandModelPickerScreen({super.key, required this.appState});
 
   @override
-  State<BrandModelPickerScreen> createState() => _BrandModelPickerScreenState();
+  State<BrandModelPickerScreen> createState() => BrandModelPickerScreenState();
 }
 
-class _BrandModelPickerScreenState extends State<BrandModelPickerScreen> {
+class BrandModelPickerScreenState extends State<BrandModelPickerScreen> {
   final TextEditingController _queryCtrl = TextEditingController();
   final _picker = ImagePicker();
   final _cloudinary = CloudinaryService();
@@ -27,6 +27,19 @@ class _BrandModelPickerScreenState extends State<BrandModelPickerScreen> {
   bool _showIncompleteOnly = false;
   bool _uploadingBrandLogo = false;
   String _query = '';
+
+  bool handleBack() {
+    if (_selectedBrand != null || _showIncompleteOnly || _query.isNotEmpty) {
+      _queryCtrl.clear();
+      setState(() {
+        _selectedBrand = null;
+        _showIncompleteOnly = false;
+        _query = '';
+      });
+      return true;
+    }
+    return false;
+  }
 
   @override
   void dispose() {
@@ -106,7 +119,19 @@ class _BrandModelPickerScreenState extends State<BrandModelPickerScreen> {
 
         return Scaffold(
           appBar: AppBar(
-            title: Text(state.tr('picker_title')),
+            leading: (_selectedBrand != null || _showIncompleteOnly)
+                ? IconButton(
+                    tooltip: 'Назад к маркам',
+                    icon: const Icon(Icons.arrow_back),
+                    onPressed: handleBack,
+                  )
+                : null,
+            title: Text(
+              _selectedBrand ??
+                  (_showIncompleteOnly
+                      ? 'Незаполненные карточки'
+                      : state.tr('picker_title')),
+            ),
             actions: [
               if (_selectedBrand != null || _showIncompleteOnly || _query.isNotEmpty)
                 TextButton.icon(

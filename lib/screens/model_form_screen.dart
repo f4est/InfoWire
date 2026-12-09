@@ -282,6 +282,10 @@ class _ModelFormScreenState extends State<ModelFormScreen> {
   @override
   Widget build(BuildContext context) {
     final isEdit = widget.existingCar != null;
+    final isModerationMode =
+        !((widget.appState.currentUser?.isAdminOrAbove ?? false) ||
+            widget.appState.permissions.canDirectEdit);
+    final colors = Theme.of(context).colorScheme;
 
     return Scaffold(
       appBar: AppBar(
@@ -292,6 +296,40 @@ class _ModelFormScreenState extends State<ModelFormScreen> {
         child: ListView(
           padding: const EdgeInsets.all(16),
           children: [
+            if (isModerationMode) ...[
+              Container(
+                padding: const EdgeInsets.all(12),
+                margin: const EdgeInsets.only(bottom: 14),
+                decoration: BoxDecoration(
+                  color: colors.secondaryContainer.withValues(alpha: 0.6),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: colors.secondary.withValues(alpha: 0.35),
+                  ),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(
+                      Icons.info_outline_rounded,
+                      color: colors.onSecondaryContainer,
+                      size: 20,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        isEdit
+                            ? 'Изменение отправится на проверку администратору и применится в базе после его одобрения.'
+                            : 'Новая карточка отправится администратору как заявка и появится в базе после его одобрения.',
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: colors.onSecondaryContainer,
+                            ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
             TextFormField(
               controller: _brandCtrl,
               decoration: const InputDecoration(
@@ -614,8 +652,16 @@ class _ModelFormScreenState extends State<ModelFormScreen> {
                       height: 18,
                       child: CircularProgressIndicator(strokeWidth: 2),
                     )
-                  : const Icon(Icons.save_outlined),
-              label: Text(_isSaving ? 'Сохранение...' : 'Сохранить'),
+                  : Icon(
+                      isModerationMode
+                          ? Icons.send_outlined
+                          : Icons.save_outlined,
+                    ),
+              label: Text(
+                _isSaving
+                    ? 'Сохранение...'
+                    : (isModerationMode ? 'Отправить заявку' : 'Сохранить'),
+              ),
             ),
           ],
         ),
