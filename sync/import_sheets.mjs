@@ -1,5 +1,8 @@
+import fs from 'node:fs/promises';
+import path from 'node:path';
 import admin from 'firebase-admin';
 import { google } from 'googleapis';
+import sharp from 'sharp';
 import { parseSheetRows } from './parser.mjs';
 
 const DEFAULT_SHEET_ID = '1jLMBTDSfWqem3b1jXc0EQZnjwGkroBJp9j3HPztCTNc';
@@ -61,6 +64,45 @@ async function resolveAutoCarPhoto(brand, model, year, cache) {
   }
   cache.set(cacheKey, url);
   return url;
+}
+
+async function downloadAndSaveWebp({
+  sourceUrl,
+  docId,
+  mediaOutputDir,
+  mediaCdnBase,
+}) {
+  if (!sourceUrl || !mediaOutputDir || !mediaCdnBase) return sourceUrl;
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 6000);
+    const res = await fetch(sourceUrl, {
+      signal: controller.signal,
+      headers: {
+        'User-Agent': 'InfoWireSync/1.0 (https://github.com/f4est/InfoWire)',
+      },
+    });
+    clearTimeout(timer);
+    if (!res.ok) return '';
+    const buf = Buffer.from(await res.arrayBuffer());
+    const carsDir = path.join(mediaOutputDir, 'cars');
+    await fs.mkdir(carsDir, { recursive: true });
+    const outPath = path.join(carsDir, `${docId}.webp`);
+    await sharp(buf)
+      .rotate()
+      .resize({
+        width: 640,
+        height: 480,
+        fit: 'inside',
+        withoutEnlargement: true,
+      })
+      .webp({ quality: 65 })
+      .toFile(outPath);
+    const cleanBase = mediaCdnBase.replace(/\/+$/, '');
+    return `${cleanBase}/cars/${docId}.webp`;
+  } catch {
+    return '';
+  }
 }
 
 function parseJsonEnv(name) {
@@ -145,6 +187,8 @@ async function main() {
       dedupedMap.set(rec.docId, rec);
     }
     const uniqueRecords = Array.from(dedupedMap.values());
+    const mediaOutputDir = (process.env.MEDIA_OUTPUT_DIR || '').trim();
+    const mediaCdnBase = (process.env.MEDIA_CDN_BASE || '').trim();
     const autoPhotoCache = new Map();
     let autoPhotoLookups = 0;
 
@@ -167,18 +211,38 @@ async function main() {
           Boolean(existingData?.photoUrl) ||
           (Array.isArray(existingData?.photos) && existingData.photos.length > 0);
         let autoPhotoUrl = existingData?.autoPhotoUrl || '';
+        const needsMediaMigration =
+          Boolean(mediaOutputDir && mediaCdnBase) &&
+          (autoPhotoUrl.includes('wikipedia.org') ||
+            autoPhotoUrl.includes('wikimedia.org'));
+
         if (
           !hasUserPhoto &&
-          !autoPhotoUrl &&
+          (!autoPhotoUrl || needsMediaMigration) &&
           autoPhotoLookups < MAX_AUTO_PHOTO_LOOKUPS_PER_RUN
         ) {
           autoPhotoLookups++;
-          autoPhotoUrl = await resolveAutoCarPhoto(
-            rec.brand,
-            rec.model,
-            rec.year,
-            autoPhotoCache
-          );
+          const sourceUrl =
+            autoPhotoUrl ||
+            (await resolveAutoCarPhoto(
+              rec.brand,
+              rec.model,
+              rec.year,
+              autoPhotoCache
+            ));
+          if (sourceUrl) {
+            if (mediaOutputDir && mediaCdnBase) {
+              const cdnUrl = await downloadAndSaveWebp({
+                sourceUrl,
+                docId: rec.docId,
+                mediaOutputDir,
+                mediaCdnBase,
+              });
+              if (cdnUrl) autoPhotoUrl = cdnUrl;
+            } else {
+              autoPhotoUrl = sourceUrl;
+            }
+          }
         }
 
         // Never overwrite photoUrl, notes, or manual edits
@@ -195,7 +259,7 @@ async function main() {
             },
             lastSheetSyncAt: nowTs,
           };
-          if (autoPhotoUrl && !existingData?.autoPhotoUrl) {
+          if (autoPhotoUrl && autoPhotoUrl !== existingData?.autoPhotoUrl) {
             manualPatch.autoPhotoUrl = autoPhotoUrl;
           }
           batch.set(ref, manualPatch, { merge: true });
