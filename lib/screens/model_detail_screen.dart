@@ -26,6 +26,7 @@ class ModelDetailScreen extends StatefulWidget {
 class _ModelDetailScreenState extends State<ModelDetailScreen> {
   // 0 = Основные провода, 1 = Подключение CAN
   int _wireTabIndex = 0;
+  int _photoPageIndex = 0;
 
   @override
   void initState() {
@@ -89,6 +90,7 @@ class _ModelDetailScreenState extends State<ModelDetailScreen> {
           ),
           body: SecurityWatermark(
             login: user?.login ?? '',
+            enabled: widget.appState.effectiveWatermarkEnabled,
             child: ListView(
               padding: const EdgeInsets.all(16),
             children: [
@@ -249,18 +251,18 @@ class _ModelDetailScreenState extends State<ModelDetailScreen> {
                 ),
                 const SizedBox(height: 8),
                 SizedBox(
-                  height: 210,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
+                  height: 215,
+                  child: PageView.builder(
                     itemCount: current.allPhotos.length,
-                    separatorBuilder: (_, _) => const SizedBox(width: 10),
+                    onPageChanged: (p) => setState(() => _photoPageIndex = p),
                     itemBuilder: (_, idx) {
                       final url = current.allPhotos[idx];
                       final isMain = idx == 0;
                       return GestureDetector(
-                        onTap: () => _openFullScreenPhoto(
+                        onTap: () => _openFullScreenGallery(
                           context,
-                          url,
+                          current.allPhotos,
+                          initialIndex: idx,
                           title: current.displayTitle,
                         ),
                         child: Stack(
@@ -269,20 +271,16 @@ class _ModelDetailScreenState extends State<ModelDetailScreen> {
                               borderRadius: BorderRadius.circular(14),
                               child: CachedNetworkImage(
                                 imageUrl: url,
-                                height: 210,
-                                width: current.allPhotos.length == 1
-                                    ? MediaQuery.of(context).size.width - 32
-                                    : 260,
+                                height: 215,
+                                width: double.infinity,
                                 fit: BoxFit.cover,
                                 placeholder: (_, _) => Container(
-                                  width: 260,
                                   color: colors.surfaceContainerHighest,
                                   child: const Center(
                                     child: CircularProgressIndicator(),
                                   ),
                                 ),
                                 errorWidget: (_, _, _) => Container(
-                                  width: 260,
                                   color: colors.surfaceContainerHighest,
                                   child: const Center(
                                     child: Text('Не удалось загрузить фото'),
@@ -330,6 +328,27 @@ class _ModelDetailScreenState extends State<ModelDetailScreen> {
                     },
                   ),
                 ),
+                if (current.allPhotos.length > 1) ...[
+                  const SizedBox(height: 8),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: List.generate(current.allPhotos.length, (i) {
+                      final active = i == _photoPageIndex;
+                      return AnimatedContainer(
+                        duration: const Duration(milliseconds: 180),
+                        margin: const EdgeInsets.symmetric(horizontal: 3),
+                        width: active ? 18 : 7,
+                        height: 7,
+                        decoration: BoxDecoration(
+                          color: active
+                              ? colors.primary
+                              : colors.outlineVariant,
+                          borderRadius: BorderRadius.circular(4),
+                        ),
+                      );
+                    }),
+                  ),
+                ],
               ],
               if (current.notes.trim().isNotEmpty) ...[
                 const SizedBox(height: 16),
@@ -390,13 +409,24 @@ class _ModelDetailScreenState extends State<ModelDetailScreen> {
     String url, {
     String? title,
   }) {
+    _openFullScreenGallery(context, [url], initialIndex: 0, title: title);
+  }
+
+  void _openFullScreenGallery(
+    BuildContext context,
+    List<String> urls, {
+    int initialIndex = 0,
+    String? title,
+  }) {
     Navigator.push(
       context,
       MaterialPageRoute(
         builder: (_) => _FullScreenPhotoViewer(
-          url: url,
+          urls: urls,
+          initialIndex: initialIndex,
           title: title,
           watermarkLogin: widget.appState.currentUser?.login ?? '',
+          watermarkEnabled: widget.appState.effectiveWatermarkEnabled,
         ),
       ),
     );
@@ -527,14 +557,18 @@ class _SwitcherPill extends StatelessWidget {
 }
 
 class _FullScreenPhotoViewer extends StatefulWidget {
-  final String url;
+  final List<String> urls;
+  final int initialIndex;
   final String? title;
   final String watermarkLogin;
+  final bool watermarkEnabled;
 
   const _FullScreenPhotoViewer({
-    required this.url,
+    required this.urls,
+    this.initialIndex = 0,
     this.title,
     this.watermarkLogin = '',
+    this.watermarkEnabled = true,
   });
 
   @override
@@ -542,6 +576,63 @@ class _FullScreenPhotoViewer extends StatefulWidget {
 }
 
 class _FullScreenPhotoViewerState extends State<_FullScreenPhotoViewer> {
+  late final PageController _pageCtrl;
+  late int _currentIndex;
+
+  @override
+  void initState() {
+    super.initState();
+    _currentIndex = widget.initialIndex;
+    _pageCtrl = PageController(initialPage: widget.initialIndex);
+  }
+
+  @override
+  void dispose() {
+    _pageCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final counter = widget.urls.length > 1
+        ? ' (${_currentIndex + 1}/${widget.urls.length})'
+        : '';
+    return Scaffold(
+      backgroundColor: Colors.black,
+      extendBodyBehindAppBar: true,
+      appBar: AppBar(
+        title: Text(
+          '${widget.title ?? 'Фото'}$counter',
+          style: const TextStyle(color: Colors.white, fontSize: 16),
+        ),
+        backgroundColor: Colors.black45,
+        foregroundColor: Colors.white,
+        elevation: 0,
+      ),
+      body: SecurityWatermark(
+        login: widget.watermarkLogin,
+        enabled: widget.watermarkEnabled,
+        child: PageView.builder(
+          controller: _pageCtrl,
+          itemCount: widget.urls.length,
+          onPageChanged: (i) => setState(() => _currentIndex = i),
+          itemBuilder: (_, idx) => _ZoomablePhotoPage(url: widget.urls[idx]),
+        ),
+      ),
+    );
+  }
+}
+
+class _ZoomablePhotoPage extends StatefulWidget {
+  final String url;
+
+  const _ZoomablePhotoPage({required this.url});
+
+  @override
+  State<_ZoomablePhotoPage> createState() => _ZoomablePhotoPageState();
+}
+
+class _ZoomablePhotoPageState extends State<_ZoomablePhotoPage> {
   final TransformationController _transformCtrl = TransformationController();
 
   @override
@@ -564,40 +655,22 @@ class _FullScreenPhotoViewerState extends State<_FullScreenPhotoViewer> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.black,
-      extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        title: widget.title != null
-            ? Text(
-                widget.title!,
-                style: const TextStyle(color: Colors.white, fontSize: 16),
-              )
-            : null,
-        backgroundColor: Colors.black45,
-        foregroundColor: Colors.white,
-        elevation: 0,
-      ),
-      body: SecurityWatermark(
-        login: widget.watermarkLogin,
-        child: SizedBox.expand(
-          child: GestureDetector(
-            onDoubleTapDown: _toggleZoom,
-            onDoubleTap: () {},
-            child: InteractiveViewer(
-              transformationController: _transformCtrl,
-              minScale: 0.8,
-              maxScale: 6.0,
-              boundaryMargin: const EdgeInsets.all(double.infinity),
-              clipBehavior: Clip.none,
-              child: SizedBox.expand(
-                child: CachedNetworkImage(
-                  imageUrl: widget.url,
-                  fit: BoxFit.contain,
-                  placeholder: (_, _) => const Center(
-                    child: CircularProgressIndicator(color: Colors.white),
-                  ),
-                ),
+    return SizedBox.expand(
+      child: GestureDetector(
+        onDoubleTapDown: _toggleZoom,
+        onDoubleTap: () {},
+        child: InteractiveViewer(
+          transformationController: _transformCtrl,
+          minScale: 0.8,
+          maxScale: 6.0,
+          boundaryMargin: const EdgeInsets.all(double.infinity),
+          clipBehavior: Clip.none,
+          child: SizedBox.expand(
+            child: CachedNetworkImage(
+              imageUrl: widget.url,
+              fit: BoxFit.contain,
+              placeholder: (_, _) => const Center(
+                child: CircularProgressIndicator(color: Colors.white),
               ),
             ),
           ),

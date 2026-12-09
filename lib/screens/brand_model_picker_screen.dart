@@ -106,7 +106,7 @@ class _BrandModelPickerScreenState extends State<BrandModelPickerScreen> {
 
         return Scaffold(
           appBar: AppBar(
-            title: const Text('Подбор по авто'),
+            title: Text(state.tr('picker_title')),
             actions: [
               if (_selectedBrand != null || _showIncompleteOnly || _query.isNotEmpty)
                 TextButton.icon(
@@ -234,20 +234,23 @@ class _BrandModelPickerScreenState extends State<BrandModelPickerScreen> {
                           ),
                         ),
                       ),
-                      const SizedBox(width: 6),
-                      IconButton.outlined(
-                        tooltip: 'Загрузить значок марки',
-                        onPressed: _uploadingBrandLogo
-                            ? null
-                            : () => _uploadBrandLogo(_selectedBrand!),
-                        icon: _uploadingBrandLogo
-                            ? const SizedBox(
-                                width: 16,
-                                height: 16,
-                                child: CircularProgressIndicator(strokeWidth: 2),
-                              )
-                            : const Icon(Icons.add_photo_alternate_outlined, size: 20),
-                      ),
+                      if ((state.currentUser?.isAdminOrAbove ?? false) ||
+                          state.permissions.canUploadPhotos) ...[
+                        const SizedBox(width: 6),
+                        IconButton.outlined(
+                          tooltip: 'Загрузить значок марки',
+                          onPressed: _uploadingBrandLogo
+                              ? null
+                              : () => _uploadBrandLogo(_selectedBrand!),
+                          icon: _uploadingBrandLogo
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(strokeWidth: 2),
+                                )
+                              : const Icon(Icons.add_photo_alternate_outlined, size: 20),
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -345,6 +348,7 @@ class _BrandModelPickerScreenState extends State<BrandModelPickerScreen> {
         return CarCard(
           car: car,
           brandLogoUrl: widget.appState.resolveBrandLogo(car.brand),
+          compact: widget.appState.compactMode,
           onTap: () {
             Navigator.push(
               context,

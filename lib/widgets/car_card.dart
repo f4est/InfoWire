@@ -8,12 +8,14 @@ import 'wire_capsule.dart';
 class CarCard extends StatelessWidget {
   final CarModel car;
   final String brandLogoUrl;
+  final bool compact;
   final VoidCallback onTap;
 
   const CarCard({
     super.key,
     required this.car,
     this.brandLogoUrl = '',
+    this.compact = false,
     required this.onTap,
   });
 
@@ -33,17 +35,17 @@ class CarCard extends StatelessWidget {
     ];
 
     return Card(
-      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+      margin: EdgeInsets.symmetric(horizontal: 12, vertical: compact ? 3 : 5),
       elevation: 0,
       color: colors.surfaceContainerLow,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(compact ? 12 : 16),
       ),
       child: InkWell(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(compact ? 12 : 16),
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.all(10),
+          padding: EdgeInsets.all(compact ? 8 : 10),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -52,6 +54,7 @@ class CarCard extends StatelessWidget {
                 photoCount: car.allPhotos.length,
                 brand: car.brand,
                 brandLogoUrl: brandLogoUrl,
+                size: compact ? 54 : 68,
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -233,12 +236,14 @@ class _CarThumbnail extends StatelessWidget {
   final int photoCount;
   final String brand;
   final String brandLogoUrl;
+  final double size;
 
   const _CarThumbnail({
     required this.photoUrl,
     required this.photoCount,
     required this.brand,
     required this.brandLogoUrl,
+    this.size = 68,
   });
 
   @override
@@ -249,7 +254,7 @@ class _CarThumbnail extends StatelessWidget {
       return BrandLogoAvatar(
         brand: brand,
         logoUrl: brandLogoUrl,
-        size: 68,
+        size: size,
         borderRadius: BorderRadius.circular(12),
       );
     }
@@ -260,12 +265,12 @@ class _CarThumbnail extends StatelessWidget {
           borderRadius: BorderRadius.circular(12),
           child: CachedNetworkImage(
             imageUrl: photoUrl,
-            width: 68,
-            height: 68,
+            width: size,
+            height: size,
             fit: BoxFit.cover,
             placeholder: (_, _) => Container(
-              width: 68,
-              height: 68,
+              width: size,
+              height: size,
               color: colors.surfaceContainerHighest,
               child: const Center(
                 child: SizedBox(
@@ -278,7 +283,7 @@ class _CarThumbnail extends StatelessWidget {
             errorWidget: (_, _, _) => BrandLogoAvatar(
               brand: brand,
               logoUrl: brandLogoUrl,
-              size: 68,
+              size: size,
               borderRadius: BorderRadius.circular(12),
             ),
           ),

@@ -60,17 +60,23 @@ class _LoginScreenState extends State<LoginScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Center(
-                      child: Container(
-                        width: 72,
-                        height: 72,
-                        decoration: BoxDecoration(
-                          color: colors.primaryContainer,
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Icon(
-                          Icons.electrical_services_rounded,
-                          size: 38,
-                          color: colors.onPrimaryContainer,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(20),
+                        child: Image.asset(
+                          'assets/icon.png',
+                          width: 76,
+                          height: 76,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, _, _) => Container(
+                            width: 76,
+                            height: 76,
+                            color: colors.primaryContainer,
+                            child: Icon(
+                              Icons.electrical_services_rounded,
+                              size: 38,
+                              color: colors.onPrimaryContainer,
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -85,7 +91,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      'Вход в рабочую базу\n1 аккаунт = 1 устройство',
+                      widget.appState.tr('login_title'),
                       textAlign: TextAlign.center,
                       style: theme.textTheme.bodyMedium?.copyWith(
                         color: colors.onSurfaceVariant,

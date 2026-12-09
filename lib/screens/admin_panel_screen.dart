@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../models/app_user.dart';
+import '../models/car_model.dart';
 import '../models/pending_change.dart';
 import '../state/app_state.dart';
 import 'model_detail_screen.dart';
@@ -276,8 +277,11 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                     ),
                     const SizedBox(height: 16),
                     Text(
-                      'Гибкий доступ',
-                      style: Theme.of(context).textTheme.titleSmall,
+                      'Авто и фото',
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                            color: Theme.of(context).colorScheme.primary,
+                            fontWeight: FontWeight.w700,
+                          ),
                     ),
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
@@ -329,6 +333,14 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                         () => perms = perms.copyWith(canUploadPhotos: v),
                       ),
                     ),
+                    const Divider(),
+                    Text(
+                      'Трекеры',
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                            color: Theme.of(context).colorScheme.primary,
+                            fontWeight: FontWeight.w700,
+                          ),
+                    ),
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
                       title: const Text('Просмотр вкладки «Трекеры»'),
@@ -344,6 +356,14 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                       onChanged: (v) => setSheetState(
                         () => perms = perms.copyWith(canEditTrackers: v),
                       ),
+                    ),
+                    const Divider(),
+                    Text(
+                      'Система и безопасность',
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                            color: Theme.of(context).colorScheme.primary,
+                            fontWeight: FontWeight.w700,
+                          ),
                     ),
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
@@ -437,6 +457,38 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
       ),
     );
     newPassCtrl.dispose();
+  }
+
+  List<String> _buildDiffLines(CarModel? oldCar, CarModel nextCar) {
+    final diffs = <String>[];
+    void check(String label, String oldVal, String newVal) {
+      final o = oldVal.trim();
+      final n = newVal.trim();
+      if (oldCar == null) {
+        if (n.isNotEmpty) diffs.add('$label: $n');
+      } else if (o != n) {
+        diffs.add('$label: ${o.isEmpty ? "—" : o} → ${n.isEmpty ? "—" : n}');
+      }
+    }
+
+    check('Сторона', oldCar?.side.raw ?? '', nextCar.side.raw);
+    check('Стартер', oldCar?.starter.raw ?? '', nextCar.starter.raw);
+    check('Бензонасос', oldCar?.fuelPump.raw ?? '', nextCar.fuelPump.raw);
+    check('Зажигание', oldCar?.ignition.raw ?? '', nextCar.ignition.raw);
+    check('Плюс', oldCar?.plus.raw ?? '', nextCar.plus.raw);
+    check('Минус', oldCar?.minus.raw ?? '', nextCar.minus.raw);
+    check('CAN-H', oldCar?.canH.raw ?? '', nextCar.canH.raw);
+    check('CAN-L', oldCar?.canL.raw ?? '', nextCar.canL.raw);
+    check('CAN +', oldCar?.canPlus.raw ?? '', nextCar.canPlus.raw);
+    check('CAN -', oldCar?.canMinus.raw ?? '', nextCar.canMinus.raw);
+    check('Заметки', oldCar?.notes ?? '', nextCar.notes);
+
+    final oldPhotos = oldCar?.allPhotos.length ?? 0;
+    final newPhotos = nextCar.allPhotos.length;
+    if (oldPhotos != newPhotos) {
+      diffs.add('Фото: $oldPhotos → $newPhotos');
+    }
+    return diffs;
   }
 
   String _formatTime(int millis) {
@@ -564,6 +616,17 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                           itemCount: _pending.length,
                           itemBuilder: (_, i) {
                             final req = _pending[i];
+                            CarModel? existing;
+                            if (!req.isAdd) {
+                              for (final m in widget.appState.allModels) {
+                                if (m.docId == req.targetDocId) {
+                                  existing = m;
+                                  break;
+                                }
+                              }
+                            }
+                            final diffLines = _buildDiffLines(existing, req.car);
+
                             return Card(
                               margin: const EdgeInsets.only(bottom: 10),
                               child: Padding(
@@ -608,8 +671,25 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                                         fontWeight: FontWeight.w700,
                                       ),
                                     ),
-                                    if (req.car.side.isNotEmpty)
-                                      Text(req.car.side.raw),
+                                    if (diffLines.isNotEmpty) ...[
+                                      const SizedBox(height: 6),
+                                      Container(
+                                        width: double.infinity,
+                                        padding: const EdgeInsets.all(8),
+                                        decoration: BoxDecoration(
+                                          color: colors.surfaceContainerHighest
+                                              .withValues(alpha: 0.6),
+                                          borderRadius:
+                                              BorderRadius.circular(10),
+                                        ),
+                                        child: Text(
+                                          diffLines.take(5).join('\n'),
+                                          style: Theme.of(context)
+                                              .textTheme
+                                              .bodySmall,
+                                        ),
+                                      ),
+                                    ],
                                     const SizedBox(height: 10),
                                     Row(
                                       children: [

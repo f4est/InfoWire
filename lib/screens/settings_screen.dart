@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_cache_manager/flutter_cache_manager.dart';
 import '../models/car_model.dart';
 import '../services/app_update_service.dart';
 import '../services/local_cache_service.dart';
 import '../state/app_state.dart';
 import 'admin_panel_screen.dart';
+import 'my_requests_screen.dart';
 
 class SettingsScreen extends StatefulWidget {
   final AppState appState;
@@ -105,6 +107,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  Future<void> _clearImageCache() async {
+    await DefaultCacheManager().emptyCache();
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(widget.appState.tr('cache_cleared'))),
+    );
+  }
+
   String _formatMillis(int millis) {
     if (millis <= 0) return 'Ещё не выполнялась';
     final dt = DateTime.fromMillisecondsSinceEpoch(millis).toLocal();
@@ -131,13 +141,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
         final user = state.currentUser;
         final perms = state.permissions;
         final isAdmin = user?.isAdminOrAbove ?? false;
+        final isSuperAdmin = user?.isSuperAdmin ?? false;
         final canAdminPanel =
             isAdmin || perms.canManageUsers || perms.canApproveChanges;
         final canSync = isAdmin || perms.canSyncDatabase;
         final canLogs = isAdmin || perms.canViewImportLogs;
+        final colors = Theme.of(context).colorScheme;
 
         return Scaffold(
-          appBar: AppBar(title: const Text('Настройки')),
+          appBar: AppBar(title: Text(state.tr('settings_title'))),
           body: ListView(
             padding: const EdgeInsets.all(16),
             children: [
@@ -145,8 +157,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 Card(
                   child: ListTile(
                     leading: CircleAvatar(
-                      backgroundColor:
-                          Theme.of(context).colorScheme.primaryContainer,
+                      backgroundColor: colors.primaryContainer,
                       child: Icon(
                         user.isSuperAdmin
                             ? Icons.workspace_premium_outlined
@@ -160,29 +171,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       style: const TextStyle(fontWeight: FontWeight.w700),
                     ),
                     subtitle: Text(
-                      user.deviceName.isNotEmpty
-                          ? 'Устройство: ${user.deviceName}'
-                          : 'Аккаунт привязан к этому устройству',
+                      [
+                        if (user.deviceName.isNotEmpty) user.deviceName,
+                        state.isOffline ? 'Оффлайн' : 'Онлайн',
+                      ].join(' • '),
                     ),
                     trailing: TextButton(
                       onPressed: () => state.logout(),
-                      child: const Text('Выйти'),
+                      child: Text(state.tr('logout')),
                     ),
                   ),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 10),
               ],
+
               if (canAdminPanel) ...[
                 Card(
                   child: ListTile(
                     leading: const Icon(Icons.shield_outlined),
-                    title: const Text(
-                      'Админ-панель и контроль',
-                      style: TextStyle(fontWeight: FontWeight.w700),
+                    title: Text(
+                      state.tr('admin_panel'),
+                      style: const TextStyle(fontWeight: FontWeight.w700),
                     ),
-                    subtitle: const Text(
-                      'Пользователи, гибкие права, заявки, аудит',
-                    ),
+                    subtitle: Text(state.tr('admin_panel_sub')),
                     trailing: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
@@ -202,47 +213,113 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     },
                   ),
                 ),
-                const SizedBox(height: 20),
+                const SizedBox(height: 10),
               ],
+
+              Card(
+                child: ListTile(
+                  leading: const Icon(Icons.assignment_outlined),
+                  title: Text(
+                    state.tr('my_requests'),
+                    style: const TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  subtitle: Text(state.tr('my_requests_sub')),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => MyRequestsScreen(appState: state),
+                      ),
+                    );
+                  },
+                ),
+              ),
+
+              const SizedBox(height: 20),
               Text(
-                'Оформление',
+                state.tr('appearance'),
                 style: Theme.of(context).textTheme.titleMedium,
               ),
               const SizedBox(height: 8),
               Card(
                 child: Padding(
                   padding: const EdgeInsets.all(14),
-                  child: SizedBox(
-                    width: double.infinity,
-                    child: SegmentedButton<ThemeMode>(
-                      segments: const [
-                        ButtonSegment(
-                          value: ThemeMode.light,
-                          icon: Icon(Icons.light_mode_outlined, size: 18),
-                          label: Text('Светлая'),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SizedBox(
+                        width: double.infinity,
+                        child: SegmentedButton<ThemeMode>(
+                          segments: [
+                            ButtonSegment(
+                              value: ThemeMode.light,
+                              icon: const Icon(Icons.light_mode_outlined, size: 18),
+                              label: Text(state.tr('theme_light')),
+                            ),
+                            ButtonSegment(
+                              value: ThemeMode.dark,
+                              icon: const Icon(Icons.dark_mode_outlined, size: 18),
+                              label: Text(state.tr('theme_dark')),
+                            ),
+                            ButtonSegment(
+                              value: ThemeMode.system,
+                              icon: const Icon(Icons.brightness_auto_outlined, size: 18),
+                              label: Text(state.tr('theme_auto')),
+                            ),
+                          ],
+                          selected: {state.themeMode},
+                          onSelectionChanged: (selection) {
+                            state.setThemeMode(selection.first);
+                          },
                         ),
-                        ButtonSegment(
-                          value: ThemeMode.dark,
-                          icon: Icon(Icons.dark_mode_outlined, size: 18),
-                          label: Text('Тёмная'),
+                      ),
+                      const SizedBox(height: 14),
+                      Text(
+                        state.tr('language'),
+                        style: Theme.of(context).textTheme.labelLarge,
+                      ),
+                      const SizedBox(height: 8),
+                      SizedBox(
+                        width: double.infinity,
+                        child: SegmentedButton<String>(
+                          segments: const [
+                            ButtonSegment(value: 'ru', label: Text('Русский')),
+                            ButtonSegment(value: 'kk', label: Text('Қазақша')),
+                            ButtonSegment(value: 'en', label: Text('English')),
+                          ],
+                          selected: {state.languageCode},
+                          onSelectionChanged: (s) {
+                            state.setLanguageCode(s.first);
+                          },
                         ),
-                        ButtonSegment(
-                          value: ThemeMode.system,
-                          icon: Icon(Icons.brightness_auto_outlined, size: 18),
-                          label: Text('Авто'),
+                      ),
+                      const SizedBox(height: 8),
+                      SwitchListTile(
+                        contentPadding: EdgeInsets.zero,
+                        dense: true,
+                        title: Text(state.tr('compact_mode')),
+                        subtitle: Text(state.tr('compact_mode_sub')),
+                        value: state.compactMode,
+                        onChanged: state.setCompactMode,
+                      ),
+                      if (isSuperAdmin)
+                        SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          dense: true,
+                          title: Text(state.tr('watermark_toggle')),
+                          subtitle: Text(state.tr('watermark_toggle_sub')),
+                          value: state.rawWatermarkEnabled,
+                          onChanged: state.setWatermarkEnabled,
                         ),
-                      ],
-                      selected: {state.themeMode},
-                      onSelectionChanged: (selection) {
-                        state.setThemeMode(selection.first);
-                      },
-                    ),
+                    ],
                   ),
                 ),
               ),
+
               const SizedBox(height: 20),
               Text(
-                'Обновление приложения',
+                state.tr('app_update'),
                 style: Theme.of(context).textTheme.titleMedium,
               ),
               const SizedBox(height: 8),
@@ -253,17 +330,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Текущая версия: $_appVersion',
+                        '${state.tr('current_version')}: $_appVersion',
                         style: const TextStyle(fontWeight: FontWeight.w500),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        state.tr('security_status'),
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: Colors.green,
+                              fontWeight: FontWeight.w600,
+                            ),
                       ),
                       const SizedBox(height: 6),
                       SwitchListTile(
                         contentPadding: EdgeInsets.zero,
                         dense: true,
-                        title: const Text('Ночная автопроверка (23:00–06:00)'),
-                        subtitle: const Text(
-                          'Автоматически проверять и готовить обновление ночью',
-                        ),
+                        title: Text(state.tr('night_check')),
+                        subtitle: Text(state.tr('night_check_sub')),
                         value: _nightAutoUpdate,
                         onChanged: (v) async {
                           setState(() => _nightAutoUpdate = v);
@@ -280,7 +363,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 child: CircularProgressIndicator(strokeWidth: 2),
                               )
                             : const Icon(Icons.system_update_alt),
-                        label: const Text('Проверить обновление'),
+                        label: Text(state.tr('check_update')),
                       ),
                       if (_updateMessage != null) ...[
                         const SizedBox(height: 10),
@@ -305,10 +388,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 ),
               ),
+
               if (canSync) ...[
                 const SizedBox(height: 20),
                 Text(
-                  'Синхронизация базы',
+                  state.tr('sync_and_cache'),
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
                 const SizedBox(height: 8),
@@ -318,17 +402,29 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text('Моделей в базе: ${state.allModels.length}'),
+                        Text(
+                          'Авто: ${state.allModels.length} • Трекеры: ${state.trackerGuides.length} • Лого: ${state.brandLogos.length}',
+                        ),
                         const SizedBox(height: 2),
-                        Text('Последнее обновление: ${_formatMillis(state.lastSyncMillis)}'),
+                        Text(
+                          'Последнее обновление: ${_formatMillis(state.lastSyncMillis)}',
+                        ),
+                        SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          dense: true,
+                          title: Text(state.tr('auto_sync_resume')),
+                          subtitle: Text(state.tr('auto_sync_resume_sub')),
+                          value: state.autoSyncOnResume,
+                          onChanged: state.setAutoSyncOnResume,
+                        ),
                         if (state.lastSyncError != null) ...[
-                          const SizedBox(height: 6),
+                          const SizedBox(height: 4),
                           const Text(
                             'Нет подключения к серверу',
                             style: TextStyle(color: Colors.orange),
                           ),
                         ],
-                        const SizedBox(height: 12),
+                        const SizedBox(height: 10),
                         Wrap(
                           spacing: 8,
                           runSpacing: 8,
@@ -350,13 +446,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                       );
                                     },
                               icon: const Icon(Icons.sync),
-                              label: const Text('Обновить базу'),
+                              label: Text(state.tr('update_db')),
                             ),
                             OutlinedButton(
                               onPressed: state.isSyncing
                                   ? null
                                   : () => state.syncNow(forceFull: true),
-                              child: const Text('Полная загрузка'),
+                              child: Text(state.tr('full_sync')),
+                            ),
+                            OutlinedButton.icon(
+                              onPressed: _clearImageCache,
+                              icon: const Icon(Icons.cleaning_services_outlined, size: 16),
+                              label: Text(state.tr('clear_image_cache')),
                             ),
                           ],
                         ),
@@ -365,13 +466,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 ),
               ],
+
               if (canLogs) ...[
                 const SizedBox(height: 20),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text(
-                      'История импорта',
+                      state.tr('import_history'),
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
                     IconButton(
@@ -380,50 +482,50 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                   ],
                 ),
-              if (_loadingLogs)
-                const Center(
-                  child: Padding(
-                    padding: EdgeInsets.all(16),
-                    child: CircularProgressIndicator(),
-                  ),
-                )
-              else if (_syncLogs.isEmpty)
-                const Card(
-                  child: ListTile(
-                    title: Text('История пока пуста'),
-                    subtitle: Text('Данные появятся после автоматического импорта.'),
-                  ),
-                )
-              else
-                ..._syncLogs.map((log) {
-                  final ok = log.status == 'success';
-                  return Card(
-                    child: ListTile(
-                      leading: Icon(
-                        ok ? Icons.check_circle_outline : Icons.error_outline,
-                        color: ok ? Colors.green : Colors.red,
-                      ),
-                      title: Text(
-                        ok
-                            ? 'Импорт выполнен • ${_formatIsoDate(log.timestampIso)}'
-                            : 'Ошибка импорта • ${_formatIsoDate(log.timestampIso)}',
-                      ),
-                      subtitle: Text(
-                        ok
-                            ? [
-                                'В таблице: ${log.totalRows}',
-                                'Обновлено: ${log.upsertedCount}',
-                                if (log.preservedManualCount > 0)
-                                  'Ручных: ${log.preservedManualCount}',
-                                if (log.totalRows >
-                                    log.upsertedCount + log.preservedManualCount)
-                                  'Дублей: ${log.totalRows - log.upsertedCount - log.preservedManualCount}',
-                              ].join(' • ')
-                            : 'Не удалось обновить данные',
-                      ),
+                if (_loadingLogs)
+                  const Center(
+                    child: Padding(
+                      padding: EdgeInsets.all(16),
+                      child: CircularProgressIndicator(),
                     ),
-                  );
-                }),
+                  )
+                else if (_syncLogs.isEmpty)
+                  const Card(
+                    child: ListTile(
+                      title: Text('История пока пуста'),
+                      subtitle: Text('Данные появятся после автоматического импорта.'),
+                    ),
+                  )
+                else
+                  ..._syncLogs.map((log) {
+                    final ok = log.status == 'success';
+                    return Card(
+                      child: ListTile(
+                        leading: Icon(
+                          ok ? Icons.check_circle_outline : Icons.error_outline,
+                          color: ok ? Colors.green : Colors.red,
+                        ),
+                        title: Text(
+                          ok
+                              ? 'Импорт выполнен • ${_formatIsoDate(log.timestampIso)}'
+                              : 'Ошибка импорта • ${_formatIsoDate(log.timestampIso)}',
+                        ),
+                        subtitle: Text(
+                          ok
+                              ? [
+                                  'В таблице: ${log.totalRows}',
+                                  'Обновлено: ${log.upsertedCount}',
+                                  if (log.preservedManualCount > 0)
+                                    'Ручных: ${log.preservedManualCount}',
+                                  if (log.totalRows >
+                                      log.upsertedCount + log.preservedManualCount)
+                                    'Дублей: ${log.totalRows - log.upsertedCount - log.preservedManualCount}',
+                                ].join(' • ')
+                              : 'Не удалось обновить данные',
+                        ),
+                      ),
+                    );
+                  }),
               ],
             ],
           ),

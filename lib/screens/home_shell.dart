@@ -39,18 +39,18 @@ class _HomeShellState extends State<HomeShell> {
         if (showCars) {
           pages.add(CatalogScreen(appState: state));
           destinations.add(
-            const NavigationDestination(
-              icon: Icon(Icons.directions_car_outlined),
-              selectedIcon: Icon(Icons.directions_car),
-              label: 'Каталог',
+            NavigationDestination(
+              icon: const Icon(Icons.directions_car_outlined),
+              selectedIcon: const Icon(Icons.directions_car),
+              label: state.tr('tab_catalog'),
             ),
           );
           pages.add(BrandModelPickerScreen(appState: state));
           destinations.add(
-            const NavigationDestination(
-              icon: Icon(Icons.manage_search_outlined),
-              selectedIcon: Icon(Icons.manage_search),
-              label: 'Подбор',
+            NavigationDestination(
+              icon: const Icon(Icons.manage_search_outlined),
+              selectedIcon: const Icon(Icons.manage_search),
+              label: state.tr('tab_picker'),
             ),
           );
         }
@@ -58,10 +58,10 @@ class _HomeShellState extends State<HomeShell> {
         if (showTrackers) {
           pages.add(TrackerGuidesScreen(appState: state));
           destinations.add(
-            const NavigationDestination(
-              icon: Icon(Icons.router_outlined),
-              selectedIcon: Icon(Icons.router),
-              label: 'Трекеры',
+            NavigationDestination(
+              icon: const Icon(Icons.router_outlined),
+              selectedIcon: const Icon(Icons.router),
+              label: state.tr('tab_trackers'),
             ),
           );
         }
@@ -80,17 +80,17 @@ class _HomeShellState extends State<HomeShell> {
                 label: Text('${state.pendingCount}'),
                 child: const Icon(Icons.shield),
               ),
-              label: 'Админ',
+              label: state.tr('tab_admin'),
             ),
           );
         }
 
         pages.add(SettingsScreen(appState: state));
         destinations.add(
-          const NavigationDestination(
-            icon: Icon(Icons.settings_outlined),
-            selectedIcon: Icon(Icons.settings),
-            label: 'Настройки',
+          NavigationDestination(
+            icon: const Icon(Icons.settings_outlined),
+            selectedIcon: const Icon(Icons.settings),
+            label: state.tr('tab_settings'),
           ),
         );
 

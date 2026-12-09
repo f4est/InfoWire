@@ -15,6 +15,10 @@ class LocalCacheService {
   static const _keyNightAutoUpdate = 'night_auto_update';
   static const _keyLastNightCheckDay = 'last_night_check_day';
   static const _keyThemeMode = 'app_theme_mode';
+  static const _keyLanguageCode = 'app_language_code';
+  static const _keyCompactMode = 'app_compact_mode';
+  static const _keyAutoSyncOnResume = 'app_auto_sync_resume';
+  static const _keyWatermarkEnabled = 'app_watermark_enabled';
 
   Future<File> _getCacheFile() async {
     final dir = await getApplicationDocumentsDirectory();
@@ -127,6 +131,46 @@ class LocalCacheService {
   Future<void> setThemeModeName(String modeName) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_keyThemeMode, modeName);
+  }
+
+  Future<String> getLanguageCode() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getString(_keyLanguageCode) ?? 'ru';
+  }
+
+  Future<void> setLanguageCode(String code) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_keyLanguageCode, code);
+  }
+
+  Future<bool> getCompactMode() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_keyCompactMode) ?? false;
+  }
+
+  Future<void> setCompactMode(bool enabled) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_keyCompactMode, enabled);
+  }
+
+  Future<bool> getAutoSyncOnResume() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_keyAutoSyncOnResume) ?? true;
+  }
+
+  Future<void> setAutoSyncOnResume(bool enabled) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_keyAutoSyncOnResume, enabled);
+  }
+
+  Future<bool> getWatermarkEnabled() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_keyWatermarkEnabled) ?? true;
+  }
+
+  Future<void> setWatermarkEnabled(bool enabled) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_keyWatermarkEnabled, enabled);
   }
 
   Future<File> _getTrackersCacheFile() async {

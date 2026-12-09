@@ -101,6 +101,34 @@ class _CatalogScreenState extends State<CatalogScreen> {
           ),
           body: Column(
             children: [
+              if (state.isOffline)
+                Container(
+                  width: double.infinity,
+                  color: Colors.amber.withValues(alpha: 0.16),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 6,
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.cloud_off_outlined,
+                        size: 16,
+                        color: Colors.amber,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          state.tr('offline_banner'),
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
                 child: Row(
@@ -110,7 +138,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
                         controller: _searchCtrl,
                         onChanged: state.setSearchQuery,
                         decoration: InputDecoration(
-                          hintText: 'Марка, модель, год, цвет...',
+                          hintText: state.tr('search_hint'),
                           prefixIcon: const Icon(Icons.search),
                           suffixIcon: _searchCtrl.text.isNotEmpty
                               ? IconButton(
@@ -149,7 +177,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text(
-                      'Найдено: ${models.length}',
+                      '${state.tr('found')}: ${models.length}',
                       style: Theme.of(context).textTheme.bodySmall,
                     ),
                     if (filterCount > 0 || state.searchQuery.isNotEmpty)
@@ -159,7 +187,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
                           state.clearFilters();
                         },
                         child: Text(
-                          'Сбросить фильтры',
+                          state.tr('reset_filters'),
                           style: Theme.of(context).textTheme.bodySmall?.copyWith(
                                 color: Theme.of(context).colorScheme.primary,
                                 fontWeight: FontWeight.w600,
@@ -194,6 +222,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
                                   return CarCard(
                                     car: item,
                                     brandLogoUrl: state.resolveBrandLogo(item.brand),
+                                    compact: state.compactMode,
                                     onTap: () {
                                       Navigator.push(
                                         context,
@@ -225,7 +254,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
                     );
                   },
                   icon: const Icon(Icons.add),
-                  label: const Text('Добавить'),
+                  label: Text(state.tr('add')),
                 )
               : null,
         );

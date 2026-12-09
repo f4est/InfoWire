@@ -51,7 +51,9 @@ class _InfoWireAppState extends State<InfoWireApp> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      widget.appState.syncNow(silent: true);
+      if (widget.appState.autoSyncOnResume) {
+        widget.appState.syncNow(silent: true);
+      }
       _maybeRunNightUpdateCheck();
     }
   }

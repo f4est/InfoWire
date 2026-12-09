@@ -17,6 +17,7 @@ class AuthService {
   static const _carCollection = 'car_models';
 
   static const _keySavedLogin = 'auth_saved_login';
+  static const _keyCachedUserJson = 'auth_cached_user_json';
   static const _keyDeviceInstallId = 'auth_device_install_id';
 
   static const _superAdminLogin = 'Youxu';
@@ -77,9 +78,26 @@ class AuthService {
     await prefs.setString(_keySavedLogin, normLogin);
   }
 
+  Future<void> saveCachedUser(AppUser user) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_keyCachedUserJson, jsonEncode(user.toMap()));
+  }
+
+  Future<AppUser?> loadCachedUser() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(_keyCachedUserJson);
+      if (raw == null || raw.isEmpty) return null;
+      return AppUser.fromMap(Map<String, dynamic>.from(jsonDecode(raw) as Map));
+    } catch (_) {
+      return null;
+    }
+  }
+
   Future<void> clearSessionLogin() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_keySavedLogin);
+    await prefs.remove(_keyCachedUserJson);
   }
 
   Future<void> ensureSuperAdminExists() async {
@@ -171,6 +189,7 @@ class AuthService {
     });
 
     await saveSessionLogin(loggedInUser.loginNormalized);
+    await saveCachedUser(loggedInUser);
     await logAudit(
       actorLogin: loggedInUser.login,
       action: 'Вход в приложение',
@@ -180,24 +199,41 @@ class AuthService {
   }
 
   /// Validates that the saved session is still active, unblocked, and bound to this device.
-  Future<AppUser?> refreshSession(String normLogin) async {
-    if (normLogin.isEmpty) return null;
-    try {
-      final device = await getDeviceIdentity();
+  /// On network failure, falls back to the locally cached user so offline garage use works.
+  Future<({AppUser? user, bool isOffline})> refreshSession(
+    String normLogin,
+  ) async {
+    if (normLogin.isEmpty) return (user: null, isOffline: false);
+    final device = await getDeviceIdentity();
     if (!device.isPhysicalDevice && normLogin != 'youxu') {
-      throw Exception('Вход с эмулятора запрещён политикой безопасности');
+      return (user: null, isOffline: false);
     }
+
+    try {
       final snap = await FirebaseFirestore.instance
           .collection(_usersCollection)
           .doc(normLogin)
-          .get();
-      if (!snap.exists || snap.data() == null) return null;
+          .get(const GetOptions(source: Source.server))
+          .timeout(const Duration(seconds: 6));
+      if (!snap.exists || snap.data() == null) {
+        return (user: null, isOffline: false);
+      }
       final user = AppUser.fromMap(snap.data()!, fallbackId: snap.id);
-      if (user.isBlocked) return null;
-      if (user.activeDeviceId != device.deviceId) return null;
-      return user;
+      if (user.isBlocked) return (user: null, isOffline: false);
+      if (user.activeDeviceId != device.deviceId) {
+        return (user: null, isOffline: false);
+      }
+      await saveCachedUser(user);
+      return (user: user, isOffline: false);
     } catch (_) {
-      return null;
+      final cached = await loadCachedUser();
+      if (cached != null &&
+          cached.loginNormalized == normLogin &&
+          !cached.isBlocked &&
+          cached.activeDeviceId == device.deviceId) {
+        return (user: cached, isOffline: true);
+      }
+      return (user: null, isOffline: true);
     }
   }
 
@@ -363,6 +399,18 @@ class AuthService {
         .toList()
       ..sort((a, b) => b.createdAtMillis.compareTo(a.createdAtMillis));
     return list;
+  }
+
+  Future<List<PendingChange>> fetchMyPendingChanges(String login) async {
+    final snap = await FirebaseFirestore.instance
+        .collection(_pendingCollection)
+        .where('proposedBy', isEqualTo: login)
+        .get();
+    final list = snap.docs
+        .map((d) => PendingChange.fromMap(d.id, d.data()))
+        .toList()
+      ..sort((a, b) => b.createdAtMillis.compareTo(a.createdAtMillis));
+    return list.take(30).toList();
   }
 
   Future<void> approvePendingChange({

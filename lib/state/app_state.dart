@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../l10n/app_strings.dart';
 import '../models/app_user.dart';
 import '../models/car_model.dart';
 import '../models/tracker_guide.dart';
@@ -38,6 +39,11 @@ class AppState extends ChangeNotifier {
   String _searchQuery = '';
   SortMode _sortMode = SortMode.nameAsc;
   ThemeMode _themeMode = ThemeMode.system;
+  String _languageCode = 'ru';
+  bool _compactMode = false;
+  bool _autoSyncOnResume = true;
+  bool _watermarkEnabled = true;
+  bool _isOffline = false;
 
   // Multi-select include/exclude filters
   Set<String> _selectedBrands = {};
@@ -76,6 +82,15 @@ class AppState extends ChangeNotifier {
   String get searchQuery => _searchQuery;
   SortMode get sortMode => _sortMode;
   ThemeMode get themeMode => _themeMode;
+  String get languageCode => _languageCode;
+  bool get compactMode => _compactMode;
+  bool get autoSyncOnResume => _autoSyncOnResume;
+  bool get isOffline => _isOffline;
+  bool get effectiveWatermarkEnabled =>
+      (_currentUser?.isSuperAdmin ?? false) ? _watermarkEnabled : true;
+  bool get rawWatermarkEnabled => _watermarkEnabled;
+
+  String tr(String key) => AppStrings.get(_languageCode, key);
 
   Set<String> get selectedBrands => _selectedBrands;
   bool get excludeBrands => _excludeBrands;
@@ -122,6 +137,11 @@ class AppState extends ChangeNotifier {
       'dark' => ThemeMode.dark,
       _ => ThemeMode.system,
     };
+    _languageCode = await cacheService.getLanguageCode();
+    _compactMode = await cacheService.getCompactMode();
+    _autoSyncOnResume = await cacheService.getAutoSyncOnResume();
+    _watermarkEnabled = await cacheService.getWatermarkEnabled();
+
     _allModels = await cacheService.loadCachedModels();
     _trackerGuides = await cacheService.loadCachedTrackers();
     _brandLogos = await brandLogoService.loadCachedLogos();
@@ -131,21 +151,50 @@ class AppState extends ChangeNotifier {
     notifyListeners();
 
     final fbOk = await syncService.initFirebase();
-    if (fbOk) {
-      final savedLogin = await authService.getSavedLogin();
-      if (savedLogin.isNotEmpty) {
-        _currentUser = await authService.refreshSession(savedLogin);
-        if (_currentUser == null) {
+    final savedLogin = await authService.getSavedLogin();
+    if (savedLogin.isNotEmpty) {
+      if (fbOk) {
+        final session = await authService.refreshSession(savedLogin);
+        _currentUser = session.user;
+        _isOffline = session.isOffline;
+        if (_currentUser == null && !session.isOffline) {
           await authService.clearSessionLogin();
         }
+      } else {
+        _currentUser = await authService.loadCachedUser();
+        _isOffline = true;
       }
     }
     _isAuthChecking = false;
     notifyListeners();
 
-    if (_currentUser != null) {
+    if (_currentUser != null && !_isOffline) {
       await syncNow(silent: true);
     }
+  }
+
+  Future<void> setLanguageCode(String code) async {
+    _languageCode = code;
+    notifyListeners();
+    await cacheService.setLanguageCode(code);
+  }
+
+  Future<void> setCompactMode(bool enabled) async {
+    _compactMode = enabled;
+    notifyListeners();
+    await cacheService.setCompactMode(enabled);
+  }
+
+  Future<void> setAutoSyncOnResume(bool enabled) async {
+    _autoSyncOnResume = enabled;
+    notifyListeners();
+    await cacheService.setAutoSyncOnResume(enabled);
+  }
+
+  Future<void> setWatermarkEnabled(bool enabled) async {
+    _watermarkEnabled = enabled;
+    notifyListeners();
+    await cacheService.setWatermarkEnabled(enabled);
   }
 
   Future<void> login(String loginText, String password) async {
@@ -195,10 +244,11 @@ class AppState extends ChangeNotifier {
 
     if (syncService.isFirebaseReady) {
       if (_currentUser != null) {
-        final refreshed = await authService.refreshSession(
+        final session = await authService.refreshSession(
           _currentUser!.loginNormalized,
         );
-        if (refreshed == null) {
+        _isOffline = session.isOffline;
+        if (session.user == null && !session.isOffline) {
           _currentUser = null;
           _pendingCount = 0;
           await authService.clearSessionLogin();
@@ -206,17 +256,24 @@ class AppState extends ChangeNotifier {
           notifyListeners();
           return 0;
         }
-        _currentUser = refreshed;
-        if (_currentUser!.isAdminOrAbove ||
-            _currentUser!.effectivePermissions.canApproveChanges) {
+        if (session.user != null) {
+          _currentUser = session.user;
+        }
+        if (!session.isOffline &&
+            (_currentUser!.isAdminOrAbove ||
+                _currentUser!.effectivePermissions.canApproveChanges)) {
           final pending = await authService.fetchPendingChanges();
           _pendingCount = pending.length;
-        } else {
+        } else if (!session.isOffline) {
           _pendingCount = 0;
         }
       }
-      _brandLogos = await brandLogoService.fetchFromFirestore();
-      _trackerGuides = await syncService.fetchTrackerGuides();
+      if (!_isOffline) {
+        _brandLogos = await brandLogoService.fetchFromFirestore();
+        _trackerGuides = await syncService.fetchTrackerGuides();
+      }
+    } else {
+      _isOffline = true;
     }
 
     _allModels = result.models;

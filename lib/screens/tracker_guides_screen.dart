@@ -38,7 +38,7 @@ class _TrackerGuidesScreenState extends State<TrackerGuidesScreen> {
 
         return Scaffold(
           appBar: AppBar(
-            title: const Text('Инструкции трекеров'),
+            title: Text(state.tr('trackers_title')),
             actions: [
               IconButton(
                 tooltip: 'Обновить',
@@ -207,7 +207,7 @@ class _TrackerGuidesScreenState extends State<TrackerGuidesScreen> {
                     );
                   },
                   icon: const Icon(Icons.add),
-                  label: const Text('Добавить'),
+                  label: Text(state.tr('add')),
                 )
               : null,
         );
