@@ -12,13 +12,25 @@ service cloud.firestore {
 
     function isActiveUser() {
       return hasSession() &&
-        session().isBlocked != true &&
-        (session().expiresAtMillis == 0 || session().expiresAtMillis > request.time.toMillis());
+        session().get('isBlocked', false) != true &&
+        (session().get('expiresAtMillis', 0) == 0 ||
+          session().get('expiresAtMillis', 0) > request.time.toMillis());
     }
 
     function isAdmin() {
       return isActiveUser() &&
-        (session().role == 'super_admin' || session().role == 'admin');
+        (session().get('role', 'user') == 'super_admin' ||
+          session().get('role', 'user') == 'admin');
+    }
+
+    function immutablePrivileges(withPasswordCheck) {
+      return request.resource.data.get('role', 'user') == resource.data.get('role', 'user') &&
+        request.resource.data.get('isBlocked', false) == resource.data.get('isBlocked', false) &&
+        request.resource.data.get('permissions', {}) == resource.data.get('permissions', {}) &&
+        request.resource.data.get('expiresAtMillis', 0) == resource.data.get('expiresAtMillis', 0) &&
+        request.resource.data.get('maxDevices', 1) == resource.data.get('maxDevices', 1) &&
+        (!withPasswordCheck ||
+          request.resource.data.get('passwordHash', '') == resource.data.get('passwordHash', ''));
     }
 
     match /auth_sessions/{uid} {
@@ -31,22 +43,17 @@ service cloud.firestore {
       allow list: if isAdmin();
       allow create: if isAdmin() || (request.auth != null && docId == 'youxu');
       allow update: if isAdmin() ||
-        (request.auth != null &&
-          resource.data.activeDeviceId == '' &&
-          request.resource.data.role == resource.data.role &&
-          request.resource.data.isBlocked == resource.data.isBlocked &&
-          request.resource.data.permissions == resource.data.permissions) ||
-        (isActiveUser() && session().loginNormalized == docId &&
-          request.resource.data.role == resource.data.role &&
-          request.resource.data.isBlocked == resource.data.isBlocked &&
-          request.resource.data.permissions == resource.data.permissions &&
-          request.resource.data.expiresAtMillis == resource.data.expiresAtMillis);
+        (request.auth != null && immutablePrivileges(true)) ||
+        (isActiveUser() &&
+          session().get('loginNormalized', '') == docId &&
+          immutablePrivileges(false));
       allow delete: if isAdmin();
     }
 
     match /car_models/{docId} {
       allow read: if isActiveUser();
-      allow write: if isAdmin() || (isActiveUser() && session().canDirectEdit == true);
+      allow write: if isAdmin() ||
+        (isActiveUser() && session().get('canDirectEdit', false) == true);
     }
 
     match /brand_logos/{docId} {
@@ -56,16 +63,17 @@ service cloud.firestore {
 
     match /tracker_guides/{docId} {
       allow read: if isActiveUser();
-      allow write: if isAdmin() || (isActiveUser() && session().canEditTrackers == true);
+      allow write: if isAdmin() ||
+        (isActiveUser() && session().get('canEditTrackers', false) == true);
     }
 
     match /pending_changes/{docId} {
       allow create: if isActiveUser();
       allow read: if isAdmin() ||
-        (isActiveUser() && session().canApproveChanges == true) ||
-        (isActiveUser() && resource.data.proposedBy == session().login);
+        (isActiveUser() && session().get('canApproveChanges', false) == true) ||
+        (isActiveUser() && resource.data.get('proposedBy', '') == session().get('login', ''));
       allow update, delete: if isAdmin() ||
-        (isActiveUser() && session().canApproveChanges == true);
+        (isActiveUser() && session().get('canApproveChanges', false) == true);
     }
 
     match /audit_logs/{docId} {
@@ -80,7 +88,8 @@ service cloud.firestore {
     }
 
     match /media_cleanup_queue/{docId} {
-      allow create: if isAdmin() || (isActiveUser() && session().canApproveChanges == true);
+      allow create: if isAdmin() ||
+        (isActiveUser() && session().get('canApproveChanges', false) == true);
       allow read, update, delete: if isAdmin();
     }
 
