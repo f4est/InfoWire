@@ -200,9 +200,6 @@ async function main() {
         const existing = snap.exists ? snap.data() : null;
         const ref = docRefs[idx];
 
-        // Never overwrite manual edits
-        if (existing?.isManuallyEdited === true) continue;
-
         const conn = extractStarlineConnections(rec.detail);
         const imageRel = rec.car.attributes?.image?.original || '';
 

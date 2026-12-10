@@ -1357,6 +1357,62 @@ $('refresh-btn').onclick = () => loadData();
 $('add-car-btn').onclick = () => openCarFormModal();
 $('add-tracker-btn').onclick = () => openTrackerFormModal();
 $('create-user-btn').onclick = openCreateUserModal;
+$('open-actions-btn').onclick = async () => {
+  const secSnap = await getDoc(doc(db, 'app_settings', 'admin_secrets')).catch(() => null);
+  let savedToken = secSnap?.exists() ? (secSnap.data()?.githubActionsToken || '') : '';
+  const workflows = [
+    ['daily-sheet-sync.yml', '📊 Импорт Google Таблицы'],
+    ['sync-starline.yml', '🔗 Синхронизация StarLine'],
+    ['compress-cloudinary.yml', '🗜️ Сжатие и очистка Cloudinary'],
+    ['backup-firestore.yml', '💾 Бэкап базы данных'],
+    ['android-release.yml', '🤖 Сборка нового APK'],
+  ];
+  $('modal-body').innerHTML = `
+    <h2 style="margin:0 0 12px">Запуск GitHub Actions</h2>
+    <div style="display:flex;gap:8px;margin-bottom:14px">
+      <input id="gh-token-inp" type="password" value="${savedToken}" placeholder="GitHub Token (Actions: Read & write)" style="flex:1" />
+      <button id="gh-token-save" class="btn-outline small">Сохранить</button>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:8px">
+      ${workflows.map(([file, title]) => `
+        <div class="admin-item" style="margin:0">
+          <strong>${title}</strong>
+          <button class="btn-primary small run-wf-btn" data-wf="${file}">▶ Запустить</button>
+        </div>
+      `).join('')}
+    </div>
+  `;
+  $('gh-token-save').onclick = async () => {
+    savedToken = $('gh-token-inp').value.trim();
+    await setDoc(doc(db, 'app_settings', 'admin_secrets'), { githubActionsToken: savedToken, updatedAt: serverTimestamp() }, { merge: true });
+    alert('Токен сохранён');
+  };
+  $('modal-body').querySelectorAll('.run-wf-btn').forEach((btn) => {
+    btn.onclick = async () => {
+      const token = $('gh-token-inp').value.trim() || savedToken;
+      if (!token) return alert('Сначала укажите GitHub Token');
+      btn.disabled = true;
+      const wf = btn.dataset.wf;
+      const res = await fetch(`https://api.github.com/repos/f4est/InfoWire/actions/workflows/${wf}/dispatches`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Accept: 'application/vnd.github+json',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ ref: 'main' }),
+      });
+      btn.disabled = false;
+      if (res.ok) {
+        await logAudit('Запустил GitHub Action', wf);
+        alert(`Поставлен в очередь: ${wf}`);
+      } else {
+        alert(`Ошибка (${res.status})`);
+      }
+    };
+  });
+  $('detail-modal').classList.remove('hidden');
+};
 $('reload-sync-logs-btn').onclick = loadSyncLogs;
 $('open-incomplete-btn').onclick = () => { showIncompleteOnly = true; renderPicker(); };
 

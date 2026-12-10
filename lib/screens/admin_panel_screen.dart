@@ -1031,6 +1031,169 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
     return list;
   }
 
+  Future<void> _showActionsLauncher() async {
+    final actor = widget.appState.currentUser;
+    if (actor == null) return;
+    final tokenCtrl = TextEditingController(
+      text: await widget.appState.authService.getGithubActionsToken(),
+    );
+    if (!mounted) {
+      tokenCtrl.dispose();
+      return;
+    }
+
+    const workflows = [
+      (
+        file: 'daily-sheet-sync.yml',
+        title: 'Импорт Google Таблицы',
+        sub: 'Подтянуть новые авто и фото в ветку media',
+        icon: Icons.table_chart_outlined,
+      ),
+      (
+        file: 'sync-starline.yml',
+        title: 'Синхронизация StarLine',
+        sub: 'Дополнить CAN-H / CAN-L и недостающие модели',
+        icon: Icons.hub_outlined,
+      ),
+      (
+        file: 'compress-cloudinary.yml',
+        title: 'Сжатие и очистка Cloudinary',
+        sub: 'Пережать старые фото в WebP и удалить лишние',
+        icon: Icons.compress_rounded,
+      ),
+      (
+        file: 'backup-firestore.yml',
+        title: 'Бэкап базы данных',
+        sub: 'Зашифрованный снимок Firestore в ветку backups',
+        icon: Icons.backup_outlined,
+      ),
+      (
+        file: 'android-release.yml',
+        title: 'Сборка нового APK',
+        sub: 'Выпустить релизную сборку в GitHub Releases',
+        icon: Icons.android_rounded,
+      ),
+    ];
+
+    String? runningFile;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) => SafeArea(
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              16,
+              4,
+              16,
+              MediaQuery.of(ctx).viewInsets.bottom + 16,
+            ),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Text(
+                    'Запуск GitHub Actions',
+                    style: Theme.of(ctx).textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w800,
+                        ),
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: tokenCtrl,
+                          obscureText: true,
+                          decoration: const InputDecoration(
+                            labelText: 'GitHub Token (Actions: Read & write)',
+                            border: OutlineInputBorder(),
+                            isDense: true,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      FilledButton.tonal(
+                        onPressed: () async {
+                          await widget.appState.authService
+                              .saveGithubActionsToken(tokenCtrl.text);
+                          if (!ctx.mounted) return;
+                          ScaffoldMessenger.of(ctx).showSnackBar(
+                            const SnackBar(content: Text('Токен сохранён')),
+                          );
+                        },
+                        child: const Text('Сохранить'),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  for (final wf in workflows)
+                    Card(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      child: ListTile(
+                        leading: Icon(wf.icon),
+                        title: Text(
+                          wf.title,
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        subtitle: Text(wf.sub),
+                        trailing: runningFile == wf.file
+                            ? const SizedBox(
+                                width: 20,
+                                height: 20,
+                                child:
+                                    CircularProgressIndicator(strokeWidth: 2),
+                              )
+                            : const Icon(Icons.play_arrow_rounded),
+                        onTap: runningFile != null
+                            ? null
+                            : () async {
+                                setSheetState(() => runningFile = wf.file);
+                                try {
+                                  await widget.appState.authService
+                                      .triggerGithubWorkflow(
+                                    workflowFile: wf.file,
+                                    actorLogin: actor.login,
+                                  );
+                                  if (!ctx.mounted) return;
+                                  ScaffoldMessenger.of(ctx).showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        '«${wf.title}» поставлен в очередь!',
+                                      ),
+                                    ),
+                                  );
+                                } catch (e) {
+                                  if (!ctx.mounted) return;
+                                  ScaffoldMessenger.of(ctx).showSnackBar(
+                                    SnackBar(
+                                      content: Text(
+                                        e
+                                            .toString()
+                                            .replaceFirst('Exception: ', ''),
+                                      ),
+                                    ),
+                                  );
+                                } finally {
+                                  if (ctx.mounted) {
+                                    setSheetState(() => runningFile = null);
+                                  }
+                                }
+                              },
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    tokenCtrl.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
@@ -1044,6 +1207,12 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
         appBar: AppBar(
           title: const Text('Админ-панель'),
           actions: [
+            if (actor?.isAdminOrAbove ?? false)
+              IconButton(
+                tooltip: 'Запуск GitHub Actions',
+                icon: const Icon(Icons.rocket_launch_outlined),
+                onPressed: _showActionsLauncher,
+              ),
             IconButton(
               icon: const Icon(Icons.refresh),
               onPressed: _loadAll,

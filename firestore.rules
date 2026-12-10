@@ -82,8 +82,12 @@ service cloud.firestore {
       allow update, delete: if false;
     }
 
+    match /app_settings/admin_secrets {
+      allow read, write: if isAdmin();
+    }
+
     match /app_settings/{docId} {
-      allow read: if isActiveUser();
+      allow read: if isActiveUser() && docId != 'admin_secrets';
       allow write: if isAdmin();
     }
 

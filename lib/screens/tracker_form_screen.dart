@@ -5,6 +5,7 @@ import 'package:image_picker/image_picker.dart';
 import '../models/tracker_guide.dart';
 import '../services/cloudinary_service.dart';
 import '../state/app_state.dart';
+import 'photo_editor_screen.dart';
 
 class TrackerFormScreen extends StatefulWidget {
   final AppState appState;
@@ -53,15 +54,22 @@ class _TrackerFormScreenState extends State<TrackerFormScreen> {
       source: source,
       maxWidth: 1280,
       maxHeight: 1280,
-      imageQuality: 80,
+      imageQuality: 85,
     );
-    if (picked == null) return;
+    if (picked == null || !mounted) return;
+    final edited = await Navigator.push<File>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => PhotoEditorScreen(sourceFile: File(picked.path)),
+      ),
+    );
+    if (edited == null) return;
 
     setState(() => _isUploadingPhoto = true);
     try {
       final cfg = await widget.appState.cacheService.getCloudinaryConfig();
       final url = await _cloudinary.compressAndUpload(
-        sourceFile: File(picked.path),
+        sourceFile: edited,
         cloudName: cfg.cloudName,
         uploadPreset: cfg.uploadPreset,
       );

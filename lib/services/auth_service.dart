@@ -6,6 +6,7 @@ import 'package:crypto/crypto.dart';
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/app_user.dart';
 import '../models/car_model.dart';
@@ -716,5 +717,64 @@ class AuthService {
     } catch (_) {
       return [];
     }
+  }
+
+  Future<String> getGithubActionsToken() async {
+    try {
+      final snap = await FirebaseFirestore.instance
+          .collection('app_settings')
+          .doc('admin_secrets')
+          .get();
+      return (snap.data()?['githubActionsToken'] ?? '').toString().trim();
+    } catch (_) {
+      return '';
+    }
+  }
+
+  Future<void> saveGithubActionsToken(String token) async {
+    await FirebaseFirestore.instance
+        .collection('app_settings')
+        .doc('admin_secrets')
+        .set(
+      {
+        'githubActionsToken': token.trim(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      },
+      SetOptions(merge: true),
+    );
+  }
+
+  Future<void> triggerGithubWorkflow({
+    required String workflowFile,
+    required String actorLogin,
+  }) async {
+    final token = await getGithubActionsToken();
+    if (token.isEmpty) {
+      throw Exception('Сначала укажите GitHub Token (Actions: Read and write)');
+    }
+    final uri = Uri.parse(
+      'https://api.github.com/repos/f4est/InfoWire/actions/workflows/$workflowFile/dispatches',
+    );
+    final res = await http
+        .post(
+          uri,
+          headers: {
+            'Authorization': 'Bearer $token',
+            'Accept': 'application/vnd.github+json',
+            'Content-Type': 'application/json',
+            'User-Agent': 'InfoWire-Admin',
+          },
+          body: jsonEncode({'ref': 'main'}),
+        )
+        .timeout(const Duration(seconds: 12));
+
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      throw Exception('Ошибка GitHub (${res.statusCode}): ${res.body}');
+    }
+    await logAudit(
+      actorLogin: actorLogin,
+      action: 'Запустил GitHub Action',
+      target: workflowFile,
+    );
   }
 }

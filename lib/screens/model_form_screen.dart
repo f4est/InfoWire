@@ -6,6 +6,7 @@ import '../models/car_model.dart';
 import '../services/cloudinary_service.dart';
 import '../state/app_state.dart';
 import '../utils/normalizer.dart';
+import 'photo_editor_screen.dart';
 
 class ModelFormScreen extends StatefulWidget {
   final AppState appState;
@@ -118,12 +119,19 @@ class _ModelFormScreenState extends State<ModelFormScreen> {
       source: source,
       maxWidth: 1280,
       maxHeight: 1280,
-      imageQuality: 80,
+      imageQuality: 85,
     );
-    if (picked == null) return null;
+    if (picked == null || !mounted) return null;
+    final edited = await Navigator.push<File>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => PhotoEditorScreen(sourceFile: File(picked.path)),
+      ),
+    );
+    if (edited == null) return null;
     final cfg = await widget.appState.cacheService.getCloudinaryConfig();
     return _cloudinary.compressAndUpload(
-      sourceFile: File(picked.path),
+      sourceFile: edited,
       cloudName: cfg.cloudName,
       uploadPreset: cfg.uploadPreset,
     );
