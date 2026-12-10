@@ -194,6 +194,7 @@ export function extractStarlineConnections(detailJson) {
 
   let canH = '';
   let canL = '';
+  let canPhotoUrl = '';
   const starlineSections = [];
 
   for (const iface of interfaces) {
@@ -205,8 +206,19 @@ export function extractStarlineConnections(detailJson) {
     const parsedPoints = [];
     for (const pt of points) {
       const desc = (pt.description || '').trim();
+      const commentary = (pt.commentary || '').trim();
       const wires = Array.isArray(pt.wires) ? pt.wires : [];
+      const rawPhotos = Array.isArray(pt.photos) ? pt.photos : [];
+      const photos = rawPhotos
+        .map((p) => {
+          const url = (p?.original || p?.thumb || '').toString().trim();
+          if (!url) return '';
+          return url.startsWith('http') ? url : `https://can.starline.ru${url}`;
+        })
+        .filter(Boolean);
+
       const parsedWires = [];
+      let pointHasCan = false;
 
       for (const w of wires) {
         const wRawName = (w.name || '').trim();
@@ -216,16 +228,29 @@ export function extractStarlineConnections(detailJson) {
 
         if (!canH && (wName.includes('can-h') || wName === 'can h')) {
           canH = wDesc;
+          pointHasCan = true;
         } else if (!canL && (wName.includes('can-l') || wName === 'can l')) {
           canL = wDesc;
+          pointHasCan = true;
         }
-        parsedWires.push({ name: wRawName, description: wDesc });
+        parsedWires.push({
+          name: wRawName,
+          description: wDesc,
+          primaryColor: (w.primary_color || '').toString().trim(),
+          secondaryColor: (w.secondary_color || '').toString().trim(),
+        });
       }
 
-      if (desc || parsedWires.length > 0) {
+      if (pointHasCan && !canPhotoUrl && photos.length > 0) {
+        canPhotoUrl = photos[0];
+      }
+
+      if (desc || commentary || parsedWires.length > 0 || photos.length > 0) {
         parsedPoints.push({
           description: desc,
+          commentary,
           wires: parsedWires,
+          photos,
         });
       }
     }
@@ -241,6 +266,7 @@ export function extractStarlineConnections(detailJson) {
   return {
     canH,
     canL,
+    canPhotoUrl,
     starlineSections,
   };
 }

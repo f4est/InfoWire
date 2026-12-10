@@ -520,46 +520,149 @@ class _ModelDetailScreenState extends State<ModelDetailScreen> {
                 if (pt is Map) ...[
                   if ((pt['description'] ?? '').toString().trim().isNotEmpty)
                     Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(
+                            Icons.cable_outlined,
+                            size: 16,
+                            color: colors.primary,
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              pt['description'].toString(),
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodySmall
+                                  ?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                    color: colors.primary,
+                                  ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  if ((pt['commentary'] ?? '').toString().trim().isNotEmpty)
+                    Padding(
                       padding: const EdgeInsets.only(bottom: 6),
                       child: Text(
-                        pt['description'].toString(),
+                        pt['commentary'].toString(),
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              fontWeight: FontWeight.w600,
-                              color: colors.primary,
+                              color: colors.onSurfaceVariant,
                             ),
                       ),
                     ),
                   if (pt['wires'] is List)
                     for (final w in pt['wires'] as List)
-                      if (w is Map)
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 6),
-                          child: Row(
-                            children: [
-                              Expanded(
-                                child: Text(
-                                  '${w['name'] ?? ''}: ${w['description'] ?? ''}',
-                                  style: const TextStyle(fontSize: 13.5),
+                      if (w is Map) ...[
+                        Builder(
+                          builder: (_) {
+                            final spec = showColors
+                                ? parseWireColorSpec(
+                                    (w['description'] ?? '').toString(),
+                                  )
+                                : null;
+                            final hex1 = (w['primaryColor'] ?? '').toString();
+                            final hex2 = (w['secondaryColor'] ?? '').toString();
+                            Color? parseHex(String h) {
+                              final clean = h.replaceFirst('#', '').trim();
+                              if (clean.length != 6) return null;
+                              final val = int.tryParse('FF$clean', radix: 16);
+                              return val != null ? Color(val) : null;
+                            }
+
+                            final c1 = parseHex(hex1);
+                            final c2 = parseHex(hex2);
+                            final effectiveSpec = spec ??
+                                (showColors && c1 != null
+                                    ? WireColorSpec(
+                                        primary: c1,
+                                        stripe: c2 != null && c2 != c1
+                                            ? c2
+                                            : null,
+                                      )
+                                    : null);
+                            return Padding(
+                              padding: const EdgeInsets.only(bottom: 6),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      '${w['name'] ?? ''}: ${w['description'] ?? ''}',
+                                      style: const TextStyle(fontSize: 13.5),
+                                    ),
+                                  ),
+                                  if (effectiveSpec != null) ...[
+                                    const SizedBox(width: 8),
+                                    WireColorCapsule(
+                                      spec: effectiveSpec,
+                                      width: 40,
+                                      height: 13,
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            );
+                          },
+                        ),
+                      ],
+                  if (pt['photos'] is List &&
+                      (pt['photos'] as List).isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    SizedBox(
+                      height: 120,
+                      child: ListView.separated(
+                        scrollDirection: Axis.horizontal,
+                        itemCount: (pt['photos'] as List).length,
+                        separatorBuilder: (_, _) => const SizedBox(width: 8),
+                        itemBuilder: (_, pIdx) {
+                          final urls = (pt['photos'] as List)
+                              .map((e) => e.toString())
+                              .where((e) => e.isNotEmpty)
+                              .toList();
+                          final pUrl = urls[pIdx];
+                          return GestureDetector(
+                            onTap: () => _openFullScreenGallery(
+                              context,
+                              urls,
+                              initialIndex: pIdx,
+                              title: title,
+                            ),
+                            child: ClipRRect(
+                              borderRadius: BorderRadius.circular(10),
+                              child: CachedNetworkImage(
+                                imageUrl: pUrl,
+                                width: 155,
+                                height: 120,
+                                memCacheWidth: 400,
+                                fit: BoxFit.cover,
+                                placeholder: (_, _) => Container(
+                                  width: 155,
+                                  height: 120,
+                                  color: colors.surfaceContainerHighest,
+                                  child: const Center(
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                    ),
+                                  ),
+                                ),
+                                errorWidget: (_, _, _) => Container(
+                                  width: 155,
+                                  height: 120,
+                                  color: colors.surfaceContainerHighest,
+                                  child: const Icon(Icons.broken_image_outlined),
                                 ),
                               ),
-                              if (showColors &&
-                                  parseWireColorSpec(
-                                        (w['description'] ?? '').toString(),
-                                      ) !=
-                                      null) ...[
-                                const SizedBox(width: 8),
-                                WireColorCapsule(
-                                  spec: parseWireColorSpec(
-                                    (w['description'] ?? '').toString(),
-                                  )!,
-                                  width: 34,
-                                  height: 12,
-                                ),
-                              ],
-                            ],
-                          ),
-                        ),
-                  const Divider(height: 14),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                  ],
+                  const Divider(height: 16),
                 ],
               ],
             ],

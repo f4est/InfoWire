@@ -400,14 +400,20 @@ function getFilteredModels() {
   const yMin = Number($('year-min').value) || 0;
   const yMax = Number($('year-max').value) || 0;
   const onlyPhoto = $('only-photo-filter').checked;
-  const onlyCan = $('only-can-filter').checked;
+  const canMode = $('can-filter-select').value;
   const sort = $('sort-select').value;
 
   const list = allModels.filter((m) => {
     if (brand && m.brand !== brand) return false;
     if (side && m.side?.raw !== side) return false;
     if (onlyPhoto && getCarPhotos(m).length === 0) return false;
-    if (onlyCan && !(m.canWires?.canH?.raw || m.canWires?.canL?.raw)) return false;
+    const hasCan = Boolean(
+      m.canWires?.canH?.raw ||
+      m.canWires?.canL?.raw ||
+      (Array.isArray(m.starlineSections) && m.starlineSections.length > 0)
+    );
+    if (canMode === 'withoutCan' && m.source === 'starline') return false;
+    if (canMode === 'withCan' && !hasCan) return false;
     if (yMin || yMax) {
       const years = (m.year || '').match(/(19|20)\d{2}/g)?.map(Number) || [];
       if (years.length) {
@@ -734,11 +740,13 @@ function openCarModal(car) {
         <strong style="color:var(--primary)">🔗 ${sec.title || 'Подключение'}</strong>
         ${(sec.points || []).map((pt) => `
           <div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border)">
-            ${pt.description ? `<div class="muted" style="font-weight:700;margin-bottom:4px">${pt.description}</div>` : ''}
+            ${pt.description ? `<div style="font-weight:700;color:var(--primary);margin-bottom:4px">📍 ${pt.description}</div>` : ''}
+            ${pt.commentary ? `<div class="muted" style="margin-bottom:6px">${pt.commentary}</div>` : ''}
             ${(pt.wires || []).map((w) => {
-              const grad = showColors ? resolveColorGradient(w.description) : null;
-              return `<div style="display:flex;justify-content:space-between;align-items:center;margin:4px 0"><span><strong>${w.name}:</strong> ${w.description}</span>${grad ? `<span class="color-dot" style="width:34px;height:11px;background:${grad}"></span>` : ''}</div>`;
+              const grad = showColors ? (resolveColorGradient(w.description) || (w.primaryColor ? (w.secondaryColor && w.secondaryColor !== w.primaryColor ? `linear-gradient(90deg, ${w.primaryColor} 65%, ${w.secondaryColor} 65%)` : w.primaryColor) : null)) : null;
+              return `<div style="display:flex;justify-content:space-between;align-items:center;margin:4px 0"><span><strong>${w.name}:</strong> ${w.description}</span>${grad ? `<span class="color-dot" style="width:40px;height:13px;background:${grad}"></span>` : ''}</div>`;
             }).join('')}
+            ${Array.isArray(pt.photos) && pt.photos.length ? `<div class="tracker-photos" style="margin-top:8px">${pt.photos.map((u) => `<img src="${u}" onclick="window.openLightbox('${u}')" />`).join('')}</div>` : ''}
           </div>
         `).join('')}
       </div>
@@ -829,11 +837,13 @@ function openCarFormModal(existingCar = null) {
         <strong style="color:var(--primary)">🔗 ${sec.title || 'Подключение'}</strong>
         ${(sec.points || []).map((pt) => `
           <div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border)">
-            ${pt.description ? `<div class="muted" style="font-weight:700;margin-bottom:4px">${pt.description}</div>` : ''}
+            ${pt.description ? `<div style="font-weight:700;color:var(--primary);margin-bottom:4px">📍 ${pt.description}</div>` : ''}
+            ${pt.commentary ? `<div class="muted" style="margin-bottom:6px">${pt.commentary}</div>` : ''}
             ${(pt.wires || []).map((w) => {
-              const grad = showColors ? resolveColorGradient(w.description) : null;
-              return `<div style="display:flex;justify-content:space-between;align-items:center;margin:4px 0"><span><strong>${w.name}:</strong> ${w.description}</span>${grad ? `<span class="color-dot" style="width:34px;height:11px;background:${grad}"></span>` : ''}</div>`;
+              const grad = showColors ? (resolveColorGradient(w.description) || (w.primaryColor ? (w.secondaryColor && w.secondaryColor !== w.primaryColor ? `linear-gradient(90deg, ${w.primaryColor} 65%, ${w.secondaryColor} 65%)` : w.primaryColor) : null)) : null;
+              return `<div style="display:flex;justify-content:space-between;align-items:center;margin:4px 0"><span><strong>${w.name}:</strong> ${w.description}</span>${grad ? `<span class="color-dot" style="width:40px;height:13px;background:${grad}"></span>` : ''}</div>`;
             }).join('')}
+            ${Array.isArray(pt.photos) && pt.photos.length ? `<div class="tracker-photos" style="margin-top:8px">${pt.photos.map((u) => `<img src="${u}" onclick="window.openLightbox('${u}')" />`).join('')}</div>` : ''}
           </div>
         `).join('')}
       </div>
@@ -1030,11 +1040,13 @@ function openTrackerFormModal(existing = null) {
         <strong style="color:var(--primary)">🔗 ${sec.title || 'Подключение'}</strong>
         ${(sec.points || []).map((pt) => `
           <div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border)">
-            ${pt.description ? `<div class="muted" style="font-weight:700;margin-bottom:4px">${pt.description}</div>` : ''}
+            ${pt.description ? `<div style="font-weight:700;color:var(--primary);margin-bottom:4px">📍 ${pt.description}</div>` : ''}
+            ${pt.commentary ? `<div class="muted" style="margin-bottom:6px">${pt.commentary}</div>` : ''}
             ${(pt.wires || []).map((w) => {
-              const grad = showColors ? resolveColorGradient(w.description) : null;
-              return `<div style="display:flex;justify-content:space-between;align-items:center;margin:4px 0"><span><strong>${w.name}:</strong> ${w.description}</span>${grad ? `<span class="color-dot" style="width:34px;height:11px;background:${grad}"></span>` : ''}</div>`;
+              const grad = showColors ? (resolveColorGradient(w.description) || (w.primaryColor ? (w.secondaryColor && w.secondaryColor !== w.primaryColor ? `linear-gradient(90deg, ${w.primaryColor} 65%, ${w.secondaryColor} 65%)` : w.primaryColor) : null)) : null;
+              return `<div style="display:flex;justify-content:space-between;align-items:center;margin:4px 0"><span><strong>${w.name}:</strong> ${w.description}</span>${grad ? `<span class="color-dot" style="width:40px;height:13px;background:${grad}"></span>` : ''}</div>`;
             }).join('')}
+            ${Array.isArray(pt.photos) && pt.photos.length ? `<div class="tracker-photos" style="margin-top:8px">${pt.photos.map((u) => `<img src="${u}" onclick="window.openLightbox('${u}')" />`).join('')}</div>` : ''}
           </div>
         `).join('')}
       </div>
@@ -1276,11 +1288,13 @@ function openCreateUserModal() {
         <strong style="color:var(--primary)">🔗 ${sec.title || 'Подключение'}</strong>
         ${(sec.points || []).map((pt) => `
           <div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border)">
-            ${pt.description ? `<div class="muted" style="font-weight:700;margin-bottom:4px">${pt.description}</div>` : ''}
+            ${pt.description ? `<div style="font-weight:700;color:var(--primary);margin-bottom:4px">📍 ${pt.description}</div>` : ''}
+            ${pt.commentary ? `<div class="muted" style="margin-bottom:6px">${pt.commentary}</div>` : ''}
             ${(pt.wires || []).map((w) => {
-              const grad = showColors ? resolveColorGradient(w.description) : null;
-              return `<div style="display:flex;justify-content:space-between;align-items:center;margin:4px 0"><span><strong>${w.name}:</strong> ${w.description}</span>${grad ? `<span class="color-dot" style="width:34px;height:11px;background:${grad}"></span>` : ''}</div>`;
+              const grad = showColors ? (resolveColorGradient(w.description) || (w.primaryColor ? (w.secondaryColor && w.secondaryColor !== w.primaryColor ? `linear-gradient(90deg, ${w.primaryColor} 65%, ${w.secondaryColor} 65%)` : w.primaryColor) : null)) : null;
+              return `<div style="display:flex;justify-content:space-between;align-items:center;margin:4px 0"><span><strong>${w.name}:</strong> ${w.description}</span>${grad ? `<span class="color-dot" style="width:40px;height:13px;background:${grad}"></span>` : ''}</div>`;
             }).join('')}
+            ${Array.isArray(pt.photos) && pt.photos.length ? `<div class="tracker-photos" style="margin-top:8px">${pt.photos.map((u) => `<img src="${u}" onclick="window.openLightbox('${u}')" />`).join('')}</div>` : ''}
           </div>
         `).join('')}
       </div>
@@ -1355,11 +1369,13 @@ function openCreateUserModal() {
         <strong style="color:var(--primary)">🔗 ${sec.title || 'Подключение'}</strong>
         ${(sec.points || []).map((pt) => `
           <div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border)">
-            ${pt.description ? `<div class="muted" style="font-weight:700;margin-bottom:4px">${pt.description}</div>` : ''}
+            ${pt.description ? `<div style="font-weight:700;color:var(--primary);margin-bottom:4px">📍 ${pt.description}</div>` : ''}
+            ${pt.commentary ? `<div class="muted" style="margin-bottom:6px">${pt.commentary}</div>` : ''}
             ${(pt.wires || []).map((w) => {
-              const grad = showColors ? resolveColorGradient(w.description) : null;
-              return `<div style="display:flex;justify-content:space-between;align-items:center;margin:4px 0"><span><strong>${w.name}:</strong> ${w.description}</span>${grad ? `<span class="color-dot" style="width:34px;height:11px;background:${grad}"></span>` : ''}</div>`;
+              const grad = showColors ? (resolveColorGradient(w.description) || (w.primaryColor ? (w.secondaryColor && w.secondaryColor !== w.primaryColor ? `linear-gradient(90deg, ${w.primaryColor} 65%, ${w.secondaryColor} 65%)` : w.primaryColor) : null)) : null;
+              return `<div style="display:flex;justify-content:space-between;align-items:center;margin:4px 0"><span><strong>${w.name}:</strong> ${w.description}</span>${grad ? `<span class="color-dot" style="width:40px;height:13px;background:${grad}"></span>` : ''}</div>`;
             }).join('')}
+            ${Array.isArray(pt.photos) && pt.photos.length ? `<div class="tracker-photos" style="margin-top:8px">${pt.photos.map((u) => `<img src="${u}" onclick="window.openLightbox('${u}')" />`).join('')}</div>` : ''}
           </div>
         `).join('')}
       </div>
@@ -1394,11 +1410,13 @@ function openUserEditorModal(u) {
         <strong style="color:var(--primary)">🔗 ${sec.title || 'Подключение'}</strong>
         ${(sec.points || []).map((pt) => `
           <div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border)">
-            ${pt.description ? `<div class="muted" style="font-weight:700;margin-bottom:4px">${pt.description}</div>` : ''}
+            ${pt.description ? `<div style="font-weight:700;color:var(--primary);margin-bottom:4px">📍 ${pt.description}</div>` : ''}
+            ${pt.commentary ? `<div class="muted" style="margin-bottom:6px">${pt.commentary}</div>` : ''}
             ${(pt.wires || []).map((w) => {
-              const grad = showColors ? resolveColorGradient(w.description) : null;
-              return `<div style="display:flex;justify-content:space-between;align-items:center;margin:4px 0"><span><strong>${w.name}:</strong> ${w.description}</span>${grad ? `<span class="color-dot" style="width:34px;height:11px;background:${grad}"></span>` : ''}</div>`;
+              const grad = showColors ? (resolveColorGradient(w.description) || (w.primaryColor ? (w.secondaryColor && w.secondaryColor !== w.primaryColor ? `linear-gradient(90deg, ${w.primaryColor} 65%, ${w.secondaryColor} 65%)` : w.primaryColor) : null)) : null;
+              return `<div style="display:flex;justify-content:space-between;align-items:center;margin:4px 0"><span><strong>${w.name}:</strong> ${w.description}</span>${grad ? `<span class="color-dot" style="width:40px;height:13px;background:${grad}"></span>` : ''}</div>`;
             }).join('')}
+            ${Array.isArray(pt.photos) && pt.photos.length ? `<div class="tracker-photos" style="margin-top:8px">${pt.photos.map((u) => `<img src="${u}" onclick="window.openLightbox('${u}')" />`).join('')}</div>` : ''}
           </div>
         `).join('')}
       </div>
@@ -1536,11 +1554,13 @@ $('open-actions-btn').onclick = async () => {
         <strong style="color:var(--primary)">🔗 ${sec.title || 'Подключение'}</strong>
         ${(sec.points || []).map((pt) => `
           <div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border)">
-            ${pt.description ? `<div class="muted" style="font-weight:700;margin-bottom:4px">${pt.description}</div>` : ''}
+            ${pt.description ? `<div style="font-weight:700;color:var(--primary);margin-bottom:4px">📍 ${pt.description}</div>` : ''}
+            ${pt.commentary ? `<div class="muted" style="margin-bottom:6px">${pt.commentary}</div>` : ''}
             ${(pt.wires || []).map((w) => {
-              const grad = showColors ? resolveColorGradient(w.description) : null;
-              return `<div style="display:flex;justify-content:space-between;align-items:center;margin:4px 0"><span><strong>${w.name}:</strong> ${w.description}</span>${grad ? `<span class="color-dot" style="width:34px;height:11px;background:${grad}"></span>` : ''}</div>`;
+              const grad = showColors ? (resolveColorGradient(w.description) || (w.primaryColor ? (w.secondaryColor && w.secondaryColor !== w.primaryColor ? `linear-gradient(90deg, ${w.primaryColor} 65%, ${w.secondaryColor} 65%)` : w.primaryColor) : null)) : null;
+              return `<div style="display:flex;justify-content:space-between;align-items:center;margin:4px 0"><span><strong>${w.name}:</strong> ${w.description}</span>${grad ? `<span class="color-dot" style="width:40px;height:13px;background:${grad}"></span>` : ''}</div>`;
             }).join('')}
+            ${Array.isArray(pt.photos) && pt.photos.length ? `<div class="tracker-photos" style="margin-top:8px">${pt.photos.map((u) => `<img src="${u}" onclick="window.openLightbox('${u}')" />`).join('')}</div>` : ''}
           </div>
         `).join('')}
       </div>
@@ -1637,11 +1657,13 @@ $('change-own-pass-btn').onclick = () => {
         <strong style="color:var(--primary)">🔗 ${sec.title || 'Подключение'}</strong>
         ${(sec.points || []).map((pt) => `
           <div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border)">
-            ${pt.description ? `<div class="muted" style="font-weight:700;margin-bottom:4px">${pt.description}</div>` : ''}
+            ${pt.description ? `<div style="font-weight:700;color:var(--primary);margin-bottom:4px">📍 ${pt.description}</div>` : ''}
+            ${pt.commentary ? `<div class="muted" style="margin-bottom:6px">${pt.commentary}</div>` : ''}
             ${(pt.wires || []).map((w) => {
-              const grad = showColors ? resolveColorGradient(w.description) : null;
-              return `<div style="display:flex;justify-content:space-between;align-items:center;margin:4px 0"><span><strong>${w.name}:</strong> ${w.description}</span>${grad ? `<span class="color-dot" style="width:34px;height:11px;background:${grad}"></span>` : ''}</div>`;
+              const grad = showColors ? (resolveColorGradient(w.description) || (w.primaryColor ? (w.secondaryColor && w.secondaryColor !== w.primaryColor ? `linear-gradient(90deg, ${w.primaryColor} 65%, ${w.secondaryColor} 65%)` : w.primaryColor) : null)) : null;
+              return `<div style="display:flex;justify-content:space-between;align-items:center;margin:4px 0"><span><strong>${w.name}:</strong> ${w.description}</span>${grad ? `<span class="color-dot" style="width:40px;height:13px;background:${grad}"></span>` : ''}</div>`;
             }).join('')}
+            ${Array.isArray(pt.photos) && pt.photos.length ? `<div class="tracker-photos" style="margin-top:8px">${pt.photos.map((u) => `<img src="${u}" onclick="window.openLightbox('${u}')" />`).join('')}</div>` : ''}
           </div>
         `).join('')}
       </div>
@@ -1680,7 +1702,7 @@ $('year-min').oninput = renderCatalog;
 $('year-max').oninput = renderCatalog;
 $('sort-select').onchange = renderCatalog;
 $('only-photo-filter').onchange = renderCatalog;
-$('only-can-filter').onchange = renderCatalog;
+$('can-filter-select').onchange = renderCatalog;
 $('density-select').onchange = renderCatalog;
 $('show-photos-toggle').onchange = renderCatalog;
 $('show-colors-toggle').onchange = renderCatalog;
@@ -1698,7 +1720,7 @@ $('reset-filters-btn').onclick = () => {
   $('year-min').value = '';
   $('year-max').value = '';
   $('only-photo-filter').checked = false;
-  $('only-can-filter').checked = false;
+  $('can-filter-select').value = 'withoutCan';
   renderCatalog();
 };
 $('picker-back-btn').onclick = () => { selectedPickerBrand = null; showIncompleteOnly = false; renderPicker(); };

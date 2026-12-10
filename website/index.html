@@ -83,7 +83,11 @@
             <option value="oldest">Сначала старые</option>
           </select>
           <label class="chip-toggle"><input type="checkbox" id="only-photo-filter" /> С фото</label>
-          <label class="chip-toggle"><input type="checkbox" id="only-can-filter" /> CAN</label>
+          <select id="can-filter-select">
+            <option value="withoutCan" selected>Без CAN</option>
+            <option value="withCan">С CAN</option>
+            <option value="all">Все (+ CAN)</option>
+          </select>
           <button id="reset-filters-btn" class="btn-ghost small">Сбросить</button>
         </div>
         <div id="catalog-grid" class="cards-grid"></div>

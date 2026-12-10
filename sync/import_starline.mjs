@@ -228,8 +228,8 @@ async function main() {
               minus: parseFieldWithRaw(''),
             },
             canWires: {
-              canH: parseFieldWithRaw(conn.canH),
-              canL: parseFieldWithRaw(conn.canL),
+              canH: parseFieldWithRaw(conn.canH, conn.canPhotoUrl),
+              canL: parseFieldWithRaw(conn.canL, conn.canPhotoUrl),
               canPlus: parseFieldWithRaw(''),
               canMinus: parseFieldWithRaw(''),
             },
@@ -251,17 +251,25 @@ async function main() {
           let changed = false;
           const existingCanH = existing?.canWires?.canH?.raw || '';
           const existingCanL = existing?.canWires?.canL?.raw || '';
-          if (!existingCanH && conn.canH) {
+          const existingCanHPhoto = existing?.canWires?.canH?.photoUrl || '';
+          const existingCanLPhoto = existing?.canWires?.canL?.photoUrl || '';
+          if ((!existingCanH && conn.canH) || (!existingCanHPhoto && conn.canPhotoUrl)) {
             patch.canWires = {
               ...(existing?.canWires || {}),
-              canH: parseFieldWithRaw(conn.canH),
+              canH: parseFieldWithRaw(
+                existingCanH || conn.canH,
+                existingCanHPhoto || conn.canPhotoUrl
+              ),
             };
             changed = true;
           }
-          if (!existingCanL && conn.canL) {
+          if ((!existingCanL && conn.canL) || (!existingCanLPhoto && conn.canPhotoUrl)) {
             patch.canWires = {
               ...(patch.canWires || existing?.canWires || {}),
-              canL: parseFieldWithRaw(conn.canL),
+              canL: parseFieldWithRaw(
+                existingCanL || conn.canL,
+                existingCanLPhoto || conn.canPhotoUrl
+              ),
             };
             changed = true;
           }

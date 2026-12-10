@@ -24,6 +24,12 @@ enum ListViewDensity {
   large,
 }
 
+enum CanFilterMode {
+  withoutCan,
+  withCan,
+  all,
+}
+
 class AppState extends ChangeNotifier {
   final LocalCacheService cacheService;
   final FirestoreSyncService syncService;
@@ -81,6 +87,7 @@ class AppState extends ChangeNotifier {
   bool _includeWithoutYear = true;
 
   bool _onlyWithPhoto = false;
+  CanFilterMode _canFilterMode = CanFilterMode.withoutCan;
 
   bool _isInitialLoading = true;
   bool _isSyncing = false;
@@ -724,6 +731,18 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  CanFilterMode get canFilterMode => _canFilterMode;
+
+  void cycleCanFilterMode() {
+    _canFilterMode = switch (_canFilterMode) {
+      CanFilterMode.withoutCan => CanFilterMode.withCan,
+      CanFilterMode.withCan => CanFilterMode.all,
+      CanFilterMode.all => CanFilterMode.withoutCan,
+    };
+    _applyFilters();
+    notifyListeners();
+  }
+
   void toggleOnlyWithPhoto() {
     _onlyWithPhoto = !_onlyWithPhoto;
     _applyFilters();
@@ -807,6 +826,13 @@ class AppState extends ChangeNotifier {
         }
       }
 
+      if (_canFilterMode == CanFilterMode.withoutCan && m.source == 'starline') {
+        return false;
+      }
+      if (_canFilterMode == CanFilterMode.withCan &&
+          !(m.hasCanData || m.hasStarlineData)) {
+        return false;
+      }
       if (_onlyWithPhoto && !m.hasPhoto) return false;
       if (normQuery.isNotEmpty && !m.matchesQuery(normQuery)) return false;
       return true;

@@ -64,7 +64,7 @@ test('parseSheetRows performs fill-down on brand and skips empty model rows', ()
   assert.equal(parsed[2].side.raw, 'правый порог');
 });
 
-test('extractStarlineConnections parses CAN-H, CAN-L, and full starlineSections', () => {
+test('extractStarlineConnections parses CAN-H, CAN-L, photos, and full starlineSections', () => {
   const sample = {
     included: [
       {
@@ -74,9 +74,23 @@ test('extractStarlineConnections parses CAN-H, CAN-L, and full starlineSections'
           connection_points: [
             {
               description: 'Разъем приборной панели.',
+              commentary: 'Белая фишка',
               wires: [
-                { name: 'CAN-H', description: 'Пин №25 (розовый)' },
-                { name: 'CAN-L', description: 'Пин №26 (синий)' },
+                {
+                  name: 'CAN-H',
+                  description: 'Пин №25 (розовый)',
+                  primary_color: '#e358a7',
+                  secondary_color: '#e358a7',
+                },
+                {
+                  name: 'CAN-L',
+                  description: 'Пин №26 (синий)',
+                  primary_color: '#0000ff',
+                  secondary_color: '#0000ff',
+                },
+              ],
+              photos: [
+                { original: 'https://can.starline.ru/data/connects/test.jpg' },
               ],
             },
           ],
@@ -88,7 +102,9 @@ test('extractStarlineConnections parses CAN-H, CAN-L, and full starlineSections'
   const out = extractStarlineConnections(sample);
   assert.equal(out.canH, 'Пин №25 (розовый)');
   assert.equal(out.canL, 'Пин №26 (синий)');
+  assert.equal(out.canPhotoUrl, 'https://can.starline.ru/data/connects/test.jpg');
   assert.equal(out.starlineSections.length, 1);
   assert.equal(out.starlineSections[0].title, 'CAN-A');
-  assert.equal(out.starlineSections[0].points[0].description, 'Разъем приборной панели.');
+  assert.equal(out.starlineSections[0].points[0].commentary, 'Белая фишка');
+  assert.equal(out.starlineSections[0].points[0].photos.length, 1);
 });

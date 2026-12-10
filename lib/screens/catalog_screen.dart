@@ -246,6 +246,27 @@ class _CatalogScreenState extends State<CatalogScreen> {
                       onSelected: (_) => state.toggleOnlyWithPhoto(),
                     ),
                     const SizedBox(width: 6),
+                    FilterChip(
+                      avatar: Icon(
+                        Icons.memory_outlined,
+                        size: 16,
+                        color: state.canFilterMode != CanFilterMode.withoutCan
+                            ? Theme.of(context).colorScheme.onPrimaryContainer
+                            : null,
+                      ),
+                      label: Text(
+                        switch (state.canFilterMode) {
+                          CanFilterMode.withoutCan => 'Без CAN',
+                          CanFilterMode.withCan => 'С CAN',
+                          CanFilterMode.all => 'Все + CAN',
+                        },
+                        style: const TextStyle(fontSize: 12.5),
+                      ),
+                      selected: state.canFilterMode != CanFilterMode.withoutCan,
+                      visualDensity: VisualDensity.compact,
+                      onSelected: (_) => state.cycleCanFilterMode(),
+                    ),
+                    const SizedBox(width: 6),
                     ActionChip(
                       avatar: const Icon(Icons.filter_list_rounded, size: 16),
                       label: Text(
