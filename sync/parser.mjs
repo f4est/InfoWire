@@ -190,14 +190,15 @@ export function parseSheetRows(rows) {
 
 export function extractStarlineConnections(detailJson) {
   const included = Array.isArray(detailJson?.included) ? detailJson.included : [];
-  const interfaces = included
-    .filter((i) => i.type === 'car_interfaces')
-    .sort((a, b) => {
-      const aName = (a.attributes?.name || '').toLowerCase();
-      const bName = (b.attributes?.name || '').toLowerCase();
-      const score = (n) => (n.includes('can-a') ? 0 : n.includes('can') ? 1 : 2);
-      return score(aName) - score(bName);
-    });
+  const rawInterfaces = included.filter((i) => i.type === 'car_interfaces');
+
+  // Keep natural section order for starlineSections, but process CAN-A first for CAN wire extraction
+  const orderedForCan = [...rawInterfaces].sort((a, b) => {
+    const aName = (a.attributes?.name || '').toLowerCase();
+    const bName = (b.attributes?.name || '').toLowerCase();
+    const score = (n) => (n.includes('can-a') ? 0 : n.includes('can') ? 1 : 2);
+    return score(aName) - score(bName);
+  });
 
   let canH = '';
   let canL = '';
@@ -208,10 +209,72 @@ export function extractStarlineConnections(detailJson) {
   let canLPhotoUrl = '';
   let canPlusPhotoUrl = '';
   let canMinusPhotoUrl = '';
-  let firstPointPhoto = '';
-  const starlineSections = [];
 
-  for (const iface of interfaces) {
+  for (const iface of orderedForCan) {
+    const points = Array.isArray(iface.attributes?.connection_points)
+      ? iface.attributes.connection_points
+      : [];
+    for (const pt of points) {
+      const wires = Array.isArray(pt.wires) ? pt.wires : [];
+      const rawPhotos = Array.isArray(pt.photos) ? pt.photos : [];
+      const photos = rawPhotos
+        .map((p) => {
+          const url = (p?.original || p?.thumb || '').toString().trim();
+          if (!url) return '';
+          return url.startsWith('http') ? url : `https://can.starline.ru${url}`;
+        })
+        .filter(Boolean);
+
+      const pickWirePhoto = (wIdx) => {
+        if (photos.length === 0) return '';
+        if (photos.length > 1 + wIdx) return photos[1 + wIdx];
+        if (photos.length > 1) return photos[1];
+        return photos[0];
+      };
+
+      for (let wIdx = 0; wIdx < wires.length; wIdx++) {
+        const w = wires[wIdx];
+        const wName = normalizeText((w.name || '').trim());
+        const wDesc = (w.description || '').trim();
+        if (!wDesc) continue;
+
+        if (!canH && (wName.includes('can-h') || wName === 'can h')) {
+          canH = wDesc;
+          if (!canPhotoUrl && photos.length > 0) canPhotoUrl = photos[0];
+          if (!canHPhotoUrl) canHPhotoUrl = pickWirePhoto(wIdx);
+        } else if (!canL && (wName.includes('can-l') || wName === 'can l')) {
+          canL = wDesc;
+          if (!canPhotoUrl && photos.length > 0) canPhotoUrl = photos[0];
+          if (!canLPhotoUrl) canLPhotoUrl = pickWirePhoto(wIdx);
+        } else if (
+          !canPlus &&
+          (wName.includes('питание +') ||
+            wName.includes('питание (+') ||
+            wName.includes('+12') ||
+            wName === 'can+' ||
+            wName === 'can +' ||
+            wName === 'плюс (+)')
+        ) {
+          canPlus = wDesc;
+          if (!canPlusPhotoUrl) canPlusPhotoUrl = pickWirePhoto(wIdx);
+        } else if (
+          !canMinus &&
+          (wName.includes('масса') ||
+            wName.includes('минус') ||
+            wName.includes('питание (-') ||
+            wName === 'can-' ||
+            wName === 'can -' ||
+            wName === 'gnd')
+        ) {
+          canMinus = wDesc;
+          if (!canMinusPhotoUrl) canMinusPhotoUrl = pickWirePhoto(wIdx);
+        }
+      }
+    }
+  }
+
+  const starlineSections = [];
+  for (const iface of rawInterfaces) {
     const ifaceName = (iface.attributes?.name || '').trim();
     const points = Array.isArray(iface.attributes?.connection_points)
       ? iface.attributes.connection_points
@@ -231,71 +294,17 @@ export function extractStarlineConnections(detailJson) {
         })
         .filter(Boolean);
 
-      if (!firstPointPhoto && photos.length > 0) {
-        firstPointPhoto = photos[0];
-      }
-
       const parsedWires = [];
-      let pointHasCan = false;
-      let pointHasCanH = false;
-      let pointHasCanL = false;
-      let pointHasCanPlus = false;
-      let pointHasCanMinus = false;
-
       for (const w of wires) {
         const wRawName = (w.name || '').trim();
-        const wName = normalizeText(wRawName);
         const wDesc = (w.description || '').trim();
         if (!wDesc) continue;
-
-        if (!canH && (wName.includes('can-h') || wName === 'can h')) {
-          canH = wDesc;
-          pointHasCan = true;
-          pointHasCanH = true;
-        } else if (!canL && (wName.includes('can-l') || wName === 'can l')) {
-          canL = wDesc;
-          pointHasCan = true;
-          pointHasCanL = true;
-        } else if (
-          !canPlus &&
-          (wName.includes('питание +') ||
-            wName.includes('питание (+') ||
-            wName.includes('+12') ||
-            wName === 'can+' ||
-            wName === 'can +' ||
-            wName === 'плюс (+)')
-        ) {
-          canPlus = wDesc;
-          pointHasCanPlus = true;
-        } else if (
-          !canMinus &&
-          (wName.includes('масса') ||
-            wName.includes('минус') ||
-            wName.includes('питание (-') ||
-            wName === 'can-' ||
-            wName === 'can -' ||
-            wName === 'gnd')
-        ) {
-          canMinus = wDesc;
-          pointHasCanMinus = true;
-        }
-
         parsedWires.push({
           name: wRawName,
           description: wDesc,
           primaryColor: (w.primary_color || '').toString().trim(),
           secondaryColor: (w.secondary_color || '').toString().trim(),
         });
-      }
-
-      if (photos.length > 0) {
-        const overviewPhoto = photos[0];
-        const wireCloseupPhoto = photos.length > 1 ? photos[1] : photos[0];
-        if (pointHasCan && !canPhotoUrl) canPhotoUrl = overviewPhoto;
-        if (pointHasCanH && !canHPhotoUrl) canHPhotoUrl = wireCloseupPhoto;
-        if (pointHasCanL && !canLPhotoUrl) canLPhotoUrl = wireCloseupPhoto;
-        if (pointHasCanPlus && !canPlusPhotoUrl) canPlusPhotoUrl = wireCloseupPhoto;
-        if (pointHasCanMinus && !canMinusPhotoUrl) canMinusPhotoUrl = wireCloseupPhoto;
       }
 
       if (desc || commentary || parsedWires.length > 0 || photos.length > 0) {
@@ -334,17 +343,16 @@ export function extractStarlineConnections(detailJson) {
     }
   }
 
-  const fallbackCanPhoto = canPhotoUrl || firstPointPhoto;
   return {
     canH,
     canL,
     canPlus,
     canMinus,
-    canPhotoUrl: fallbackCanPhoto,
-    canHPhotoUrl: canHPhotoUrl || fallbackCanPhoto,
-    canLPhotoUrl: canLPhotoUrl || fallbackCanPhoto,
-    canPlusPhotoUrl: canPlusPhotoUrl || fallbackCanPhoto,
-    canMinusPhotoUrl: canMinusPhotoUrl || fallbackCanPhoto,
+    canPhotoUrl,
+    canHPhotoUrl,
+    canLPhotoUrl,
+    canPlusPhotoUrl,
+    canMinusPhotoUrl,
     starlineSections,
   };
 }

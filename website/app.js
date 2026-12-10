@@ -712,36 +712,52 @@ function openCarModal(car) {
     ['CAN Минус (-)', car.canWires?.canMinus],
   ];
 
-  const getCanAPhotos = () => {
+  const getCanTabPhotos = () => {
     const sections = Array.isArray(car.starlineSections) ? car.starlineSections : [];
     const sorted = [...sections].sort((a, b) => {
-      const aCanA = (a?.title || '').toLowerCase().includes('can-a') ? 0 : 1;
-      const bCanA = (b?.title || '').toLowerCase().includes('can-a') ? 0 : 1;
-      return aCanA - bCanA;
+      const score = (s) => {
+        const t = (s?.title || '').toLowerCase();
+        return t.includes('can-a') ? 0 : t.includes('can') ? 1 : 2;
+      };
+      return score(a) - score(b);
     });
+    let mainPhoto = '';
+    let canHPhoto = '';
+    let canLPhoto = '';
+    let canPlusPhoto = '';
+    let canMinusPhoto = '';
     for (const sec of sorted) {
-      const title = (sec?.title || '').toLowerCase();
-      if (!title.includes('can')) continue;
+      const secTitle = (sec?.title || '').toLowerCase();
       for (const pt of (sec?.points || [])) {
         const ptPhotos = Array.isArray(pt?.photos) ? pt.photos.filter(Boolean) : [];
-        if (ptPhotos.length) {
-          return {
-            mainPhoto: ptPhotos[0],
-            wirePhoto: ptPhotos.length > 1 ? ptPhotos[1] : ptPhotos[0],
-            allPhotos: ptPhotos,
-          };
-        }
+        if (!ptPhotos.length) continue;
+        if (!mainPhoto && secTitle.includes('can')) mainPhoto = ptPhotos[0];
+        const wires = Array.isArray(pt?.wires) ? pt.wires : [];
+        wires.forEach((w, idx) => {
+          const wName = (w?.name || '').toLowerCase();
+          const wireUrl = ptPhotos.length > 1 + idx ? ptPhotos[1 + idx] : (ptPhotos[1] || ptPhotos[0]);
+          if (!canHPhoto && (wName.includes('can-h') || wName === 'can h')) canHPhoto = wireUrl;
+          else if (!canLPhoto && (wName.includes('can-l') || wName === 'can l')) canLPhoto = wireUrl;
+          else if (!canPlusPhoto && (wName.includes('питание +') || wName.includes('питание (+') || wName.includes('+12') || wName === 'can+' || wName === 'can +')) canPlusPhoto = wireUrl;
+          else if (!canMinusPhoto && (wName.includes('масса') || wName.includes('минус') || wName.includes('питание (-') || wName === 'can-' || wName === 'can -')) canMinusPhoto = wireUrl;
+        });
       }
     }
-    return { mainPhoto: '', wirePhoto: '', allPhotos: [] };
+    return { mainPhoto, canHPhoto, canLPhoto, canPlusPhoto, canMinusPhoto };
   };
-  const canAPhotos = getCanAPhotos();
-  const mainCanPhoto = canAPhotos.mainPhoto || photos[0] || '';
-  const wireCanPhoto = canAPhotos.wirePhoto;
-  const canWiresWithPhotos = canWires.map(([label, f]) => [
-    label,
-    f?.photoUrl || !wireCanPhoto ? f : { ...(f || {}), photoUrl: wireCanPhoto },
-  ]);
+  const canTabPhotos = getCanTabPhotos();
+  const mainCanPhoto = canTabPhotos.mainPhoto || photos[0] || '';
+  const canFallbackByLabel = {
+    'CAN-H': canTabPhotos.canHPhoto,
+    'CAN-L': canTabPhotos.canLPhoto,
+    'CAN Плюс (+)': canTabPhotos.canPlusPhoto,
+    'CAN Минус (-)': canTabPhotos.canMinusPhoto,
+  };
+  const canWiresWithPhotos = canWires.map(([label, f]) => {
+    const fb = canFallbackByLabel[label] || '';
+    const hasRaw = Boolean(f?.raw && String(f.raw).trim());
+    return [label, (!hasRaw || f?.photoUrl || !fb) ? f : { ...(f || {}), photoUrl: fb }];
+  });
 
   const renderWires = (items) => {
     const filtered = hideEmpty ? items.filter(([, f]) => f?.raw || f?.photoUrl) : items;
@@ -801,7 +817,7 @@ function openCarModal(car) {
     </div>
     <div id="wires-panel-main">${renderWires(mainWires)}</div>
     <div id="wires-panel-can" class="hidden">
-      ${mainCanPhoto ? `<div class="wire-row"><strong>${canAPhotos.mainPhoto ? 'Главное фото подключения CAN' : 'Главное фото авто'}</strong><img src="${mainCanPhoto}" onclick="window.openLightbox('${mainCanPhoto}')" /></div>` : ''}
+      ${mainCanPhoto ? `<div class="wire-row"><strong>${canTabPhotos.mainPhoto ? 'Главное фото подключения CAN' : 'Главное фото авто'}</strong><img src="${mainCanPhoto}" onclick="window.openLightbox('${mainCanPhoto}')" /></div>` : ''}
       ${renderWires(canWiresWithPhotos)}
     </div>
     <div id="wires-panel-starline" class="hidden">${renderStarline(car.starlineSections)}</div>

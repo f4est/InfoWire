@@ -453,21 +453,25 @@ class _ModelDetailScreenState extends State<ModelDetailScreen> {
                               1 => Builder(
                                   key: const ValueKey<int>(1),
                                   builder: (context) {
-                                    final canAPhotos =
-                                        _extractCanAPhotos(current);
+                                    final canPhotos =
+                                        _extractCanTabPhotos(current);
                                     final mainCanPhoto =
-                                        canAPhotos.mainPhoto.isNotEmpty
-                                            ? canAPhotos.mainPhoto
+                                        canPhotos.mainPhoto.isNotEmpty
+                                            ? canPhotos.mainPhoto
                                             : current.mainPhotoUrl;
-                                    final wireCanPhoto = canAPhotos.wirePhoto;
-                                    WireField withCanPhoto(WireField f) =>
-                                        f.hasPhoto || wireCanPhoto.isEmpty
+                                    WireField withCanPhoto(
+                                      WireField f,
+                                      String fallbackPhoto,
+                                    ) =>
+                                        f.isEmpty ||
+                                                f.hasPhoto ||
+                                                fallbackPhoto.isEmpty
                                             ? f
                                             : WireField(
                                                 raw: f.raw,
                                                 normalized: f.normalized,
                                                 variants: f.variants,
-                                                photoUrl: wireCanPhoto,
+                                                photoUrl: fallbackPhoto,
                                               );
 
                                     return Column(
@@ -475,16 +479,16 @@ class _ModelDetailScreenState extends State<ModelDetailScreen> {
                                         if (mainCanPhoto.isNotEmpty)
                                           _CanMainPhotoCard(
                                             photoUrl: mainCanPhoto,
-                                            photoCount: canAPhotos.allPhotos.isNotEmpty
-                                                ? canAPhotos.allPhotos.length
+                                            photoCount: canPhotos.allPhotos.isNotEmpty
+                                                ? canPhotos.allPhotos.length
                                                 : current.allPhotos.length,
-                                            title: canAPhotos.mainPhoto.isNotEmpty
+                                            title: canPhotos.mainPhoto.isNotEmpty
                                                 ? 'Главное фото подключения CAN'
                                                 : 'Главное фото',
                                             onTap: () => _openFullScreenGallery(
                                               context,
-                                              canAPhotos.allPhotos.isNotEmpty
-                                                  ? canAPhotos.allPhotos
+                                              canPhotos.allPhotos.isNotEmpty
+                                                  ? canPhotos.allPhotos
                                                   : current.allPhotos,
                                               title:
                                                   '${current.displayTitle} — CAN',
@@ -494,24 +498,34 @@ class _ModelDetailScreenState extends State<ModelDetailScreen> {
                                           (
                                             title: 'CAN-H',
                                             icon: Icons.hub_outlined,
-                                            field: withCanPhoto(current.canH),
+                                            field: withCanPhoto(
+                                              current.canH,
+                                              canPhotos.canHPhoto,
+                                            ),
                                           ),
                                           (
                                             title: 'CAN-L',
                                             icon: Icons.account_tree_outlined,
-                                            field: withCanPhoto(current.canL),
+                                            field: withCanPhoto(
+                                              current.canL,
+                                              canPhotos.canLPhoto,
+                                            ),
                                           ),
                                           (
                                             title: 'CAN Плюс (+)',
                                             icon: Icons.add_circle_outline,
-                                            field:
-                                                withCanPhoto(current.canPlus),
+                                            field: withCanPhoto(
+                                              current.canPlus,
+                                              canPhotos.canPlusPhoto,
+                                            ),
                                           ),
                                           (
                                             title: 'CAN Минус (-)',
                                             icon: Icons.remove_circle_outline,
-                                            field:
-                                                withCanPhoto(current.canMinus),
+                                            field: withCanPhoto(
+                                              current.canMinus,
+                                              canPhotos.canMinusPhoto,
+                                            ),
                                           ),
                                         ]),
                                       ],
@@ -586,11 +600,24 @@ class _ModelDetailScreenState extends State<ModelDetailScreen> {
     Navigator.pop(context);
   }
 
-  ({String mainPhoto, String wirePhoto, List<String> allPhotos})
-      _extractCanAPhotos(CarModel car) {
+  ({
+    String mainPhoto,
+    String canHPhoto,
+    String canLPhoto,
+    String canPlusPhoto,
+    String canMinusPhoto,
+    List<String> allPhotos,
+  }) _extractCanTabPhotos(CarModel car) {
     final sections = car.starlineSections;
     if (sections.isEmpty) {
-      return (mainPhoto: '', wirePhoto: '', allPhotos: const []);
+      return (
+        mainPhoto: '',
+        canHPhoto: '',
+        canLPhoto: '',
+        canPlusPhoto: '',
+        canMinusPhoto: '',
+        allPhotos: const [],
+      );
     }
     final ordered = [
       ...sections.where(
@@ -600,28 +627,83 @@ class _ModelDetailScreenState extends State<ModelDetailScreen> {
         final t = (s['title'] ?? '').toString().toLowerCase();
         return t.contains('can') && !t.contains('can-a');
       }),
+      ...sections.where((s) {
+        final t = (s['title'] ?? '').toString().toLowerCase();
+        return !t.contains('can');
+      }),
     ];
+
+    String mainPhoto = '';
+    String canHPhoto = '';
+    String canLPhoto = '';
+    String canPlusPhoto = '';
+    String canMinusPhoto = '';
+    List<String> allPhotos = const [];
+
     for (final sec in ordered) {
+      final secTitle = (sec['title'] ?? '').toString().toLowerCase();
       final pts = sec['points'];
       if (pts is! List) continue;
       for (final pt in pts) {
         if (pt is! Map) continue;
         final rawPhotos = pt['photos'];
-        if (rawPhotos is! List) continue;
-        final urls = rawPhotos
-            .map((e) => e.toString().trim())
-            .where((e) => e.isNotEmpty)
-            .toList();
-        if (urls.isNotEmpty) {
-          return (
-            mainPhoto: urls.first,
-            wirePhoto: urls.length > 1 ? urls[1] : urls.first,
-            allPhotos: urls,
-          );
+        final urls = rawPhotos is List
+            ? rawPhotos
+                .map((e) => e.toString().trim())
+                .where((e) => e.isNotEmpty)
+                .toList()
+            : <String>[];
+        if (urls.isEmpty) continue;
+
+        if (mainPhoto.isEmpty && secTitle.contains('can')) {
+          mainPhoto = urls.first;
+          allPhotos = urls;
+        }
+
+        final wires = pt['wires'];
+        if (wires is! List) continue;
+        for (int i = 0; i < wires.length; i++) {
+          final w = wires[i];
+          if (w is! Map) continue;
+          final wName = (w['name'] ?? '').toString().toLowerCase();
+          final wireUrl = urls.length > 1 + i
+              ? urls[1 + i]
+              : (urls.length > 1 ? urls[1] : urls.first);
+          if (canHPhoto.isEmpty &&
+              (wName.contains('can-h') || wName == 'can h')) {
+            canHPhoto = wireUrl;
+          } else if (canLPhoto.isEmpty &&
+              (wName.contains('can-l') || wName == 'can l')) {
+            canLPhoto = wireUrl;
+          } else if (canPlusPhoto.isEmpty &&
+              (wName.contains('питание +') ||
+                  wName.contains('питание (+') ||
+                  wName.contains('+12') ||
+                  wName == 'can+' ||
+                  wName == 'can +' ||
+                  wName == 'плюс (+)')) {
+            canPlusPhoto = wireUrl;
+          } else if (canMinusPhoto.isEmpty &&
+              (wName.contains('масса') ||
+                  wName.contains('минус') ||
+                  wName.contains('питание (-') ||
+                  wName == 'can-' ||
+                  wName == 'can -' ||
+                  wName == 'gnd')) {
+            canMinusPhoto = wireUrl;
+          }
         }
       }
     }
-    return (mainPhoto: '', wirePhoto: '', allPhotos: const []);
+
+    return (
+      mainPhoto: mainPhoto,
+      canHPhoto: canHPhoto,
+      canLPhoto: canLPhoto,
+      canPlusPhoto: canPlusPhoto,
+      canMinusPhoto: canMinusPhoto,
+      allPhotos: allPhotos,
+    );
   }
 
   List<Widget> _buildStarlineCards(
