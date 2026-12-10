@@ -195,10 +195,8 @@ export function extractStarlineConnections(detailJson) {
   let canH = '';
   let canL = '';
   const sideNotes = [];
-  const extraLines = [];
 
   for (const iface of interfaces) {
-    const ifaceName = iface.attributes?.name || '';
     const points = Array.isArray(iface.attributes?.connection_points)
       ? iface.attributes.connection_points
       : [];
@@ -218,8 +216,6 @@ export function extractStarlineConnections(detailJson) {
         } else if (!canL && (wName.includes('can-l') || wName === 'can l')) {
           canL = wDesc;
           if (desc && !sideNotes.includes(desc)) sideNotes.push(desc);
-        } else if (wName && wDesc) {
-          extraLines.push(`${ifaceName} (${w.name}): ${wDesc}`);
         }
       }
 
@@ -233,6 +229,5 @@ export function extractStarlineConnections(detailJson) {
     canH,
     canL,
     side: sideNotes[0] || '',
-    notes: extraLines.slice(0, 6).join('\n'),
   };
 }

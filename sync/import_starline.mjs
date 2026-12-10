@@ -237,7 +237,7 @@ async function main() {
             photoUrl: '',
             photos: [],
             autoPhotoUrl,
-            notes: conn.notes,
+            notes: '',
             isManuallyEdited: false,
             source: 'starline',
             createdAt: nowTs,
