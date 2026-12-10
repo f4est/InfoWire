@@ -245,7 +245,11 @@ async function main() {
         mergeCanWire('canPlus', conn.canPlus, conn.canPlusPhotoUrl);
         mergeCanWire('canMinus', conn.canMinus, conn.canMinusPhotoUrl);
 
-        if (conn.starlineSections.length > 0) {
+        if (
+          conn.starlineSections.length > 0 &&
+          JSON.stringify(existing?.starlineSections || []) !==
+            JSON.stringify(conn.starlineSections)
+        ) {
           patch.starlineSections = conn.starlineSections;
           changed = true;
         }

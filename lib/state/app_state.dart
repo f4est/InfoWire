@@ -424,8 +424,17 @@ class AppState extends ChangeNotifier {
 
     try {
       final db = FirebaseFirestore.instance;
+      final sinceMs = _lastSyncMillis > 0
+          ? (_lastSyncMillis - 5000).clamp(0, _lastSyncMillis)
+          : DateTime.now().subtract(const Duration(minutes: 5)).millisecondsSinceEpoch;
+      final modelsQuery = _allModels.isNotEmpty
+          ? db.collection('car_models').where(
+                'updatedAt',
+                isGreaterThan: Timestamp.fromMillisecondsSinceEpoch(sinceMs),
+              )
+          : db.collection('car_models');
 
-      _modelsSub = db.collection('car_models').snapshots().listen(
+      _modelsSub = modelsQuery.snapshots().listen(
         (snap) {
           if (snap.metadata.isFromCache && _allModels.isNotEmpty) return;
           if (snap.docChanges.isEmpty) return;
