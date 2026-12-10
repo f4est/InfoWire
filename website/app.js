@@ -769,7 +769,10 @@ function openCarModal(car) {
       <button class="admin-subtab" id="tab-btn-starline">StarLine</button>
     </div>
     <div id="wires-panel-main">${renderWires(mainWires)}</div>
-    <div id="wires-panel-can" class="hidden">${renderWires(canWires)}</div>
+    <div id="wires-panel-can" class="hidden">
+      ${photos.length ? `<div class="wire-row"><strong>Главное фото авто</strong><img src="${photos[0]}" onclick="window.openLightbox('${photos[0]}')" /></div>` : ''}
+      ${renderWires(canWires)}
+    </div>
     <div id="wires-panel-starline" class="hidden">${renderStarline(car.starlineSections)}</div>
     ${car.notes ? `<h3>Заметки</h3><div class="wire-row">${car.notes}</div>` : ''}
   `;

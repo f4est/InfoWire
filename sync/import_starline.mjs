@@ -21,24 +21,37 @@ function parseJsonEnv(name) {
   return JSON.parse(raw);
 }
 
-async function fetchJson(url, timeoutMs = 8000) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const res = await fetch(url, {
-      signal: controller.signal,
-      headers: {
-        'User-Agent': 'InfoWireSync/1.0 (https://github.com/f4est/InfoWire)',
-        Accept: 'application/vnd.api+json, application/json',
-      },
-    });
-    if (!res.ok) return null;
-    return await res.json();
-  } catch {
-    return null;
-  } finally {
-    clearTimeout(timer);
+async function fetchJson(url, timeoutMs = 12000, retries = 3) {
+  for (let attempt = 1; attempt <= retries; attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const res = await fetch(url, {
+        signal: controller.signal,
+        headers: {
+          'User-Agent': 'InfoWireSync/1.0 (https://github.com/f4est/InfoWire)',
+          Accept: 'application/vnd.api+json, application/json',
+        },
+      });
+      if (res.ok) {
+        return await res.json();
+      }
+      if ((res.status === 429 || res.status >= 500) && attempt < retries) {
+        await new Promise((r) => setTimeout(r, attempt * 700));
+        continue;
+      }
+      return null;
+    } catch {
+      if (attempt < retries) {
+        await new Promise((r) => setTimeout(r, attempt * 500));
+        continue;
+      }
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
   }
+  return null;
 }
 
 async function fetchAllPages(firstPath) {
@@ -166,12 +179,32 @@ async function main() {
     totalFetched = targets.length;
     console.log(`Processing ${totalFetched} StarLine vehicles...`);
 
-    const details = await mapConcurrent(targets, 8, async (item) => {
+    const details = await mapConcurrent(targets, 5, async (item) => {
       const detail = await fetchJson(
         `${STARLINE_API}/cars/${item.car.id}?include=interfaces.group`
       );
       return { ...item, detail };
     });
+
+    // Preload existing cars once to match both exact docId and Sheet/manual cars with slightly different model/year strings
+    const allExistingSnap = await db.collection(COLLECTION_NAME).get();
+    const existingById = new Map();
+    const sheetCarsByBrandModel = new Map();
+    for (const d of allExistingSnap.docs) {
+      const data = d.data();
+      existingById.set(d.id, { ref: d.ref, data });
+      if (data.source !== 'starline') {
+        const bNorm = normalizeText(data.brand || '');
+        const mNorm = normalizeText(data.model || '');
+        if (bNorm && mNorm) {
+          const bmKey = `${bNorm}|${mNorm}`;
+          if (!sheetCarsByBrandModel.has(bmKey)) {
+            sheetCarsByBrandModel.set(bmKey, []);
+          }
+          sheetCarsByBrandModel.get(bmKey).push({ ref: d.ref, data });
+        }
+      }
+    }
 
     const CHUNK_SIZE = 350;
     for (let i = 0; i < details.length; i += CHUNK_SIZE) {
@@ -185,31 +218,60 @@ async function main() {
           : modelRaw;
         const year = (attrs.period || '').replace(/\s*-\s*/g, '-').trim();
         const keyInfo = buildDocKeyAndId(entry.brandName, modelDisplay, year);
-        return { ...entry, modelDisplay, year, keyInfo };
+        return { ...entry, modelRaw, modelDisplay, year, keyInfo };
       });
 
-      const docRefs = recs.map((r) =>
-        db.collection(COLLECTION_NAME).doc(r.keyInfo.docId)
-      );
-      const existingSnaps = await db.getAll(...docRefs);
       const batch = db.batch();
+
+      const applyEnrichmentToExisting = (targetRef, existing, conn, imageRel, docId) => {
+        const patch = {};
+        let changed = false;
+
+        const mergeCanWire = (key, newRaw, newPhoto) => {
+          const cur = existing?.canWires?.[key] || {};
+          const curRaw = (cur.raw || '').trim();
+          const curPhoto = (cur.photoUrl || '').trim();
+          if ((!curRaw && newRaw) || (!curPhoto && newPhoto)) {
+            patch.canWires = {
+              ...(patch.canWires || existing?.canWires || {}),
+              [key]: parseFieldWithRaw(curRaw || newRaw, curPhoto || newPhoto),
+            };
+            changed = true;
+          }
+        };
+
+        mergeCanWire('canH', conn.canH, conn.canHPhotoUrl);
+        mergeCanWire('canL', conn.canL, conn.canLPhotoUrl);
+        mergeCanWire('canPlus', conn.canPlus, conn.canPlusPhotoUrl);
+        mergeCanWire('canMinus', conn.canMinus, conn.canMinusPhotoUrl);
+
+        if (conn.starlineSections.length > 0) {
+          patch.starlineSections = conn.starlineSections;
+          changed = true;
+        }
+        return { patch, changed, targetRef, existing, imageRel, docId };
+      };
 
       for (let idx = 0; idx < recs.length; idx++) {
         const rec = recs[idx];
-        const snap = existingSnaps[idx];
-        const existing = snap.exists ? snap.data() : null;
-        const ref = docRefs[idx];
+        const existingEntry = existingById.get(rec.keyInfo.docId);
+        const ref = existingEntry?.ref || db.collection(COLLECTION_NAME).doc(rec.keyInfo.docId);
+        const existing = existingEntry?.data || null;
 
         const conn = extractStarlineConnections(rec.detail);
         const imageRel = rec.car.attributes?.image?.original || '';
 
-        if (!snap.exists) {
-          const autoPhotoUrl = await saveStarlineAutoPhoto({
+        if (!existing) {
+          if (!rec.detail) continue;
+          let autoPhotoUrl = await saveStarlineAutoPhoto({
             imageRelPath: imageRel,
             docId: rec.keyInfo.docId,
             mediaOutputDir,
             mediaCdnBase,
           });
+          if (!autoPhotoUrl && conn.canPhotoUrl) {
+            autoPhotoUrl = conn.canPhotoUrl;
+          }
           batch.set(ref, {
             docId: rec.keyInfo.docId,
             normalizedKey: rec.keyInfo.key,
@@ -228,10 +290,10 @@ async function main() {
               minus: parseFieldWithRaw(''),
             },
             canWires: {
-              canH: parseFieldWithRaw(conn.canH, conn.canPhotoUrl),
-              canL: parseFieldWithRaw(conn.canL, conn.canPhotoUrl),
-              canPlus: parseFieldWithRaw(''),
-              canMinus: parseFieldWithRaw(''),
+              canH: parseFieldWithRaw(conn.canH, conn.canHPhotoUrl),
+              canL: parseFieldWithRaw(conn.canL, conn.canLPhotoUrl),
+              canPlus: parseFieldWithRaw(conn.canPlus, conn.canPlusPhotoUrl),
+              canMinus: parseFieldWithRaw(conn.canMinus, conn.canMinusPhotoUrl),
             },
             side: parseFieldWithRaw(''),
             starlineSections: conn.starlineSections,
@@ -246,56 +308,59 @@ async function main() {
           });
           createdCount++;
         } else {
-          // Enrich only empty CAN / photo fields and update starlineSections
-          const patch = {};
-          let changed = false;
-          const existingCanH = existing?.canWires?.canH?.raw || '';
-          const existingCanL = existing?.canWires?.canL?.raw || '';
-          const existingCanHPhoto = existing?.canWires?.canH?.photoUrl || '';
-          const existingCanLPhoto = existing?.canWires?.canL?.photoUrl || '';
-          if ((!existingCanH && conn.canH) || (!existingCanHPhoto && conn.canPhotoUrl)) {
-            patch.canWires = {
-              ...(existing?.canWires || {}),
-              canH: parseFieldWithRaw(
-                existingCanH || conn.canH,
-                existingCanHPhoto || conn.canPhotoUrl
-              ),
-            };
-            changed = true;
-          }
-          if ((!existingCanL && conn.canL) || (!existingCanLPhoto && conn.canPhotoUrl)) {
-            patch.canWires = {
-              ...(patch.canWires || existing?.canWires || {}),
-              canL: parseFieldWithRaw(
-                existingCanL || conn.canL,
-                existingCanLPhoto || conn.canPhotoUrl
-              ),
-            };
-            changed = true;
-          }
-          if (conn.starlineSections.length > 0) {
-            patch.starlineSections = conn.starlineSections;
-            changed = true;
-          }
+          const { patch, changed } = applyEnrichmentToExisting(
+            ref,
+            existing,
+            conn,
+            imageRel,
+            rec.keyInfo.docId
+          );
+          let finalChanged = changed;
           const hasAnyPhoto =
             Boolean(existing?.photoUrl) ||
             (Array.isArray(existing?.photos) && existing.photos.length > 0) ||
             Boolean(existing?.autoPhotoUrl);
-          if (!hasAnyPhoto && imageRel) {
-            const autoUrl = await saveStarlineAutoPhoto({
-              imageRelPath: imageRel,
-              docId: rec.keyInfo.docId,
-              mediaOutputDir,
-              mediaCdnBase,
-            });
+          if (!hasAnyPhoto) {
+            let autoUrl = imageRel
+              ? await saveStarlineAutoPhoto({
+                  imageRelPath: imageRel,
+                  docId: rec.keyInfo.docId,
+                  mediaOutputDir,
+                  mediaCdnBase,
+                })
+              : '';
+            if (!autoUrl && conn.canPhotoUrl) autoUrl = conn.canPhotoUrl;
             if (autoUrl) {
               patch.autoPhotoUrl = autoUrl;
-              changed = true;
+              finalChanged = true;
             }
           }
-          if (changed) {
+          if (finalChanged) {
             patch.updatedAt = nowTs;
             batch.set(ref, patch, { merge: true });
+            enrichedCount++;
+          }
+        }
+
+        // Also enrich Sheet/manual cars that share the same brand + base model name
+        const baseKey = `${rec.keyInfo.normBrand}|${normalizeText(rec.modelRaw)}`;
+        const sheetMatches = sheetCarsByBrandModel.get(baseKey) || [];
+        for (const sm of sheetMatches) {
+          if (sm.ref.id === rec.keyInfo.docId) continue;
+          const alreadyHasStarline =
+            Array.isArray(sm.data?.starlineSections) &&
+            sm.data.starlineSections.length > 0;
+          if (alreadyHasStarline) continue;
+          const { patch, changed } = applyEnrichmentToExisting(
+            sm.ref,
+            sm.data,
+            conn,
+            imageRel,
+            sm.ref.id
+          );
+          if (changed) {
+            patch.updatedAt = nowTs;
+            batch.set(sm.ref, patch, { merge: true });
             enrichedCount++;
           }
         }

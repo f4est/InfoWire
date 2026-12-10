@@ -379,28 +379,40 @@ class _ModelDetailScreenState extends State<ModelDetailScreen> {
                                 ),
                               1 => Column(
                                   key: const ValueKey<int>(1),
-                                  children: _buildWireCards(context, [
-                                    (
-                                      title: 'CAN-H',
-                                      icon: Icons.hub_outlined,
-                                      field: current.canH,
-                                    ),
-                                    (
-                                      title: 'CAN-L',
-                                      icon: Icons.account_tree_outlined,
-                                      field: current.canL,
-                                    ),
-                                    (
-                                      title: 'CAN Плюс (+)',
-                                      icon: Icons.add_circle_outline,
-                                      field: current.canPlus,
-                                    ),
-                                    (
-                                      title: 'CAN Минус (-)',
-                                      icon: Icons.remove_circle_outline,
-                                      field: current.canMinus,
-                                    ),
-                                  ]),
+                                  children: [
+                                    if (current.allPhotos.isNotEmpty)
+                                      _CanMainPhotoCard(
+                                        photoUrl: current.mainPhotoUrl,
+                                        photoCount: current.allPhotos.length,
+                                        onTap: () => _openFullScreenGallery(
+                                          context,
+                                          current.allPhotos,
+                                          title: '${current.displayTitle} — CAN',
+                                        ),
+                                      ),
+                                    ..._buildWireCards(context, [
+                                      (
+                                        title: 'CAN-H',
+                                        icon: Icons.hub_outlined,
+                                        field: current.canH,
+                                      ),
+                                      (
+                                        title: 'CAN-L',
+                                        icon: Icons.account_tree_outlined,
+                                        field: current.canL,
+                                      ),
+                                      (
+                                        title: 'CAN Плюс (+)',
+                                        icon: Icons.add_circle_outline,
+                                        field: current.canPlus,
+                                      ),
+                                      (
+                                        title: 'CAN Минус (-)',
+                                        icon: Icons.remove_circle_outline,
+                                        field: current.canMinus,
+                                      ),
+                                    ]),
+                                  ],
                                 ),
                               _ => Column(
                                   key: const ValueKey<int>(2),
@@ -1183,6 +1195,82 @@ class _WireCard extends StatelessWidget {
                 ),
               ),
             ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CanMainPhotoCard extends StatelessWidget {
+  final String photoUrl;
+  final int photoCount;
+  final VoidCallback onTap;
+
+  const _CanMainPhotoCard({
+    required this.photoUrl,
+    required this.photoCount,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: isDark
+              ? Colors.white.withValues(alpha: 0.06)
+              : colors.outlineVariant.withValues(alpha: 0.3),
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.photo_outlined, size: 17, color: colors.primary),
+                const SizedBox(width: 6),
+                Text(
+                  photoCount > 1
+                      ? 'Главное фото ($photoCount)'
+                      : 'Главное фото',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: colors.primary,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            GestureDetector(
+              onTap: onTap,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: CachedNetworkImage(
+                  imageUrl: photoUrl,
+                  width: double.infinity,
+                  height: 170,
+                  memCacheWidth: 900,
+                  fit: BoxFit.cover,
+                  placeholder: (_, _) => Container(
+                    height: 170,
+                    color: colors.surfaceContainerHighest,
+                    child: const Center(
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  ),
+                ),
+              ),
+            ),
           ],
         ),
       ),

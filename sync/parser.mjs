@@ -194,7 +194,14 @@ export function extractStarlineConnections(detailJson) {
 
   let canH = '';
   let canL = '';
+  let canPlus = '';
+  let canMinus = '';
   let canPhotoUrl = '';
+  let canHPhotoUrl = '';
+  let canLPhotoUrl = '';
+  let canPlusPhotoUrl = '';
+  let canMinusPhotoUrl = '';
+  let firstPointPhoto = '';
   const starlineSections = [];
 
   for (const iface of interfaces) {
@@ -217,8 +224,16 @@ export function extractStarlineConnections(detailJson) {
         })
         .filter(Boolean);
 
+      if (!firstPointPhoto && photos.length > 0) {
+        firstPointPhoto = photos[0];
+      }
+
       const parsedWires = [];
       let pointHasCan = false;
+      let pointHasCanH = false;
+      let pointHasCanL = false;
+      let pointHasCanPlus = false;
+      let pointHasCanMinus = false;
 
       for (const w of wires) {
         const wRawName = (w.name || '').trim();
@@ -229,10 +244,35 @@ export function extractStarlineConnections(detailJson) {
         if (!canH && (wName.includes('can-h') || wName === 'can h')) {
           canH = wDesc;
           pointHasCan = true;
+          pointHasCanH = true;
         } else if (!canL && (wName.includes('can-l') || wName === 'can l')) {
           canL = wDesc;
           pointHasCan = true;
+          pointHasCanL = true;
+        } else if (
+          !canPlus &&
+          (wName.includes('питание +') ||
+            wName.includes('питание (+') ||
+            wName.includes('+12') ||
+            wName === 'can+' ||
+            wName === 'can +' ||
+            wName === 'плюс (+)')
+        ) {
+          canPlus = wDesc;
+          pointHasCanPlus = true;
+        } else if (
+          !canMinus &&
+          (wName.includes('масса') ||
+            wName.includes('минус') ||
+            wName.includes('питание (-') ||
+            wName === 'can-' ||
+            wName === 'can -' ||
+            wName === 'gnd')
+        ) {
+          canMinus = wDesc;
+          pointHasCanMinus = true;
         }
+
         parsedWires.push({
           name: wRawName,
           description: wDesc,
@@ -241,8 +281,12 @@ export function extractStarlineConnections(detailJson) {
         });
       }
 
-      if (pointHasCan && !canPhotoUrl && photos.length > 0) {
-        canPhotoUrl = photos[0];
+      if (photos.length > 0) {
+        if (pointHasCan && !canPhotoUrl) canPhotoUrl = photos[0];
+        if (pointHasCanH && !canHPhotoUrl) canHPhotoUrl = photos[0];
+        if (pointHasCanL && !canLPhotoUrl) canLPhotoUrl = photos[0];
+        if (pointHasCanPlus && !canPlusPhotoUrl) canPlusPhotoUrl = photos[0];
+        if (pointHasCanMinus && !canMinusPhotoUrl) canMinusPhotoUrl = photos[0];
       }
 
       if (desc || commentary || parsedWires.length > 0 || photos.length > 0) {
@@ -255,6 +299,24 @@ export function extractStarlineConnections(detailJson) {
       }
     }
 
+    if (parsedPoints.length === 0 && Array.isArray(iface.attributes?.functions)) {
+      const supported = iface.attributes.functions
+        .filter((f) => {
+          const v = String(f?.value || '').trim().toLowerCase();
+          return v && v !== 'missing' && v !== 'undefined' && v !== 'false';
+        })
+        .map((f) => (f?.name || '').trim())
+        .filter(Boolean);
+      if (supported.length > 0) {
+        parsedPoints.push({
+          description: 'Поддерживаемые функции',
+          commentary: supported.join(', '),
+          wires: [],
+          photos: [],
+        });
+      }
+    }
+
     if (parsedPoints.length > 0) {
       starlineSections.push({
         title: ifaceName || 'Подключение',
@@ -263,10 +325,17 @@ export function extractStarlineConnections(detailJson) {
     }
   }
 
+  const fallbackCanPhoto = canPhotoUrl || firstPointPhoto;
   return {
     canH,
     canL,
-    canPhotoUrl,
+    canPlus,
+    canMinus,
+    canPhotoUrl: fallbackCanPhoto,
+    canHPhotoUrl: canHPhotoUrl || fallbackCanPhoto,
+    canLPhotoUrl: canLPhotoUrl || fallbackCanPhoto,
+    canPlusPhotoUrl: canPlusPhotoUrl || fallbackCanPhoto,
+    canMinusPhotoUrl: canMinusPhotoUrl || fallbackCanPhoto,
     starlineSections,
   };
 }

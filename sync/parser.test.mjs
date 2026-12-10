@@ -88,11 +88,30 @@ test('extractStarlineConnections parses CAN-H, CAN-L, photos, and full starlineS
                   primary_color: '#0000ff',
                   secondary_color: '#0000ff',
                 },
+                {
+                  name: 'Питание +12',
+                  description: 'Пин №18 (зелёный)',
+                },
+                {
+                  name: 'Масса (-)',
+                  description: 'Болт на кузове',
+                },
               ],
               photos: [
                 { original: 'https://can.starline.ru/data/connects/test.jpg' },
               ],
             },
+          ],
+        },
+      },
+      {
+        type: 'car_interfaces',
+        attributes: {
+          name: 'Функции CAN',
+          connection_points: [],
+          functions: [
+            { name: 'Зажигание', value: 'true' },
+            { name: 'Капот', value: 'missing' },
           ],
         },
       },
@@ -102,9 +121,14 @@ test('extractStarlineConnections parses CAN-H, CAN-L, photos, and full starlineS
   const out = extractStarlineConnections(sample);
   assert.equal(out.canH, 'Пин №25 (розовый)');
   assert.equal(out.canL, 'Пин №26 (синий)');
+  assert.equal(out.canPlus, 'Пин №18 (зелёный)');
+  assert.equal(out.canMinus, 'Болт на кузове');
   assert.equal(out.canPhotoUrl, 'https://can.starline.ru/data/connects/test.jpg');
-  assert.equal(out.starlineSections.length, 1);
+  assert.equal(out.canPlusPhotoUrl, 'https://can.starline.ru/data/connects/test.jpg');
+  assert.equal(out.canMinusPhotoUrl, 'https://can.starline.ru/data/connects/test.jpg');
+  assert.equal(out.starlineSections.length, 2);
   assert.equal(out.starlineSections[0].title, 'CAN-A');
   assert.equal(out.starlineSections[0].points[0].commentary, 'Белая фишка');
   assert.equal(out.starlineSections[0].points[0].photos.length, 1);
+  assert.equal(out.starlineSections[1].points[0].commentary, 'Зажигание');
 });
