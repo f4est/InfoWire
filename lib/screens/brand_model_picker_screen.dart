@@ -30,12 +30,46 @@ class BrandModelPickerScreenState extends State<BrandModelPickerScreen> {
   bool _showIncompleteOnly = false;
   bool _uploadingBrandLogo = false;
   String _query = '';
+  double _savedGridOffset = 0.0;
+
+  void _openBrand(String brand) {
+    if (_gridScrollCtrl.hasClients) {
+      _savedGridOffset = _gridScrollCtrl.offset;
+    }
+    setState(() => _selectedBrand = brand);
+  }
+
+  void _openIncomplete() {
+    if (_gridScrollCtrl.hasClients) {
+      _savedGridOffset = _gridScrollCtrl.offset;
+    }
+    setState(() => _showIncompleteOnly = true);
+  }
+
+  void _backToBrands({bool clearQuery = false}) {
+    if (clearQuery) _queryCtrl.clear();
+    setState(() {
+      _selectedBrand = null;
+      _showIncompleteOnly = false;
+      if (clearQuery) _query = '';
+    });
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _gridScrollCtrl.hasClients && _savedGridOffset > 0) {
+        final max = _gridScrollCtrl.position.maxScrollExtent;
+        _gridScrollCtrl.jumpTo(_savedGridOffset.clamp(0.0, max));
+      }
+    });
+  }
 
   void _onQueryChanged(String value) {
     _searchDebounce?.cancel();
     if (value.isEmpty) {
+      _backToBrands(clearQuery: false);
       setState(() => _query = '');
       return;
+    }
+    if (_selectedBrand == null && !_showIncompleteOnly && _gridScrollCtrl.hasClients) {
+      _savedGridOffset = _gridScrollCtrl.offset;
     }
     _searchDebounce = Timer(const Duration(milliseconds: 150), () {
       if (mounted) {
@@ -46,12 +80,7 @@ class BrandModelPickerScreenState extends State<BrandModelPickerScreen> {
 
   bool handleBack() {
     if (_selectedBrand != null || _showIncompleteOnly || _query.isNotEmpty) {
-      _queryCtrl.clear();
-      setState(() {
-        _selectedBrand = null;
-        _showIncompleteOnly = false;
-        _query = '';
-      });
+      _backToBrands(clearQuery: true);
       return true;
     }
     return false;
@@ -228,7 +257,7 @@ class BrandModelPickerScreenState extends State<BrandModelPickerScreen> {
                       ),
                       subtitle: const Text('Модели без указанных проводов'),
                       trailing: const Icon(Icons.chevron_right),
-                      onTap: () => setState(() => _showIncompleteOnly = true),
+                      onTap: _openIncomplete,
                     ),
                   ),
                 ),
@@ -240,7 +269,7 @@ class BrandModelPickerScreenState extends State<BrandModelPickerScreen> {
                       ActionChip(
                         avatar: const Icon(Icons.arrow_back, size: 16),
                         label: const Text('Все марки'),
-                        onPressed: () => setState(() => _showIncompleteOnly = false),
+                        onPressed: () => _backToBrands(),
                       ),
                       const SizedBox(width: 8),
                       Chip(
@@ -258,7 +287,7 @@ class BrandModelPickerScreenState extends State<BrandModelPickerScreen> {
                       ActionChip(
                         avatar: const Icon(Icons.arrow_back, size: 16),
                         label: const Text('Все марки'),
-                        onPressed: () => setState(() => _selectedBrand = null),
+                        onPressed: () => _backToBrands(),
                       ),
                       const SizedBox(width: 8),
                       Expanded(
@@ -397,6 +426,7 @@ class BrandModelPickerScreenState extends State<BrandModelPickerScreen> {
                 children: [
                   Expanded(
                     child: GridView.builder(
+                      key: const PageStorageKey<String>('picker_brands_grid'),
                       controller: _gridScrollCtrl,
                       padding: EdgeInsets.fromLTRB(
                         12,
@@ -440,7 +470,7 @@ class BrandModelPickerScreenState extends State<BrandModelPickerScreen> {
                           clipBehavior: Clip.antiAlias,
                           child: InkWell(
                             borderRadius: BorderRadius.circular(14),
-                            onTap: () => setState(() => _selectedBrand = brand),
+                            onTap: () => _openBrand(brand),
                             child: Padding(
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 10,

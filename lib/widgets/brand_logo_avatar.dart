@@ -58,6 +58,7 @@ class BrandLogoAvatar extends StatelessWidget {
           ? fallback()
           : CachedNetworkImage(
               imageUrl: logoUrl,
+              memCacheWidth: (size * 2.5).round(),
               fit: BoxFit.contain,
               placeholder: (_, _) => fallback(),
               errorWidget: (_, _, _) => fallback(),

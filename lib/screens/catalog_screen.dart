@@ -341,6 +341,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
                                 ],
                               )
                             : ListView.builder(
+                                key: const PageStorageKey<String>('catalog_list'),
                                 padding: const EdgeInsets.only(bottom: 92),
                                 itemCount: models.length,
                                 itemBuilder: (context, index) {
