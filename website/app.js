@@ -526,7 +526,7 @@ function renderPicker() {
       return normalizeText(`${m.brand} ${m.model} ${m.year}`).includes(q);
     });
     modelsGrid.innerHTML = '';
-    list.forEach((m) => modelsGrid.appendChild(createCarCardEl(m)));
+    list.slice(0, 150).forEach((m) => modelsGrid.appendChild(createCarCardEl(m)));
     return;
   }
 
@@ -1695,7 +1695,15 @@ $('change-own-pass-btn').onclick = () => {
   $('detail-modal').classList.remove('hidden');
 };
 
-$('global-search').oninput = () => { renderCatalog(); renderPicker(); renderTrackers(); };
+let _webSearchTimer = null;
+$('global-search').oninput = () => {
+  clearTimeout(_webSearchTimer);
+  _webSearchTimer = setTimeout(() => {
+    renderCatalog();
+    renderPicker();
+    renderTrackers();
+  }, 150);
+};
 $('brand-filter').onchange = renderCatalog;
 $('side-filter').onchange = renderCatalog;
 $('year-min').oninput = renderCatalog;

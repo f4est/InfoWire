@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../state/app_state.dart';
 import '../utils/normalizer.dart';
@@ -16,11 +17,26 @@ class CatalogScreen extends StatefulWidget {
 
 class _CatalogScreenState extends State<CatalogScreen> {
   final TextEditingController _searchCtrl = TextEditingController();
+  Timer? _searchDebounce;
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _searchCtrl.dispose();
     super.dispose();
+  }
+
+  void _onSearchChanged(String value) {
+    _searchDebounce?.cancel();
+    if (value.isEmpty) {
+      widget.appState.setSearchQuery('');
+      return;
+    }
+    _searchDebounce = Timer(const Duration(milliseconds: 150), () {
+      if (mounted) {
+        widget.appState.setSearchQuery(value);
+      }
+    });
   }
 
   Future<void> _openFilterSheet() async {
@@ -188,7 +204,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
                     Expanded(
                       child: TextField(
                         controller: _searchCtrl,
-                        onChanged: state.setSearchQuery,
+                        onChanged: _onSearchChanged,
                         decoration: InputDecoration(
                           hintText: state.tr('search_hint'),
                           prefixIcon: const Icon(Icons.search),
@@ -196,6 +212,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
                               ? IconButton(
                                   icon: const Icon(Icons.clear),
                                   onPressed: () {
+                                    _searchDebounce?.cancel();
                                     _searchCtrl.clear();
                                     state.setSearchQuery('');
                                   },

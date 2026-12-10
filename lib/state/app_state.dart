@@ -55,9 +55,12 @@ class AppState extends ChangeNotifier {
 
   List<CarModel> _allModels = [];
   List<CarModel> _filteredModels = [];
+  List<CarModel> _incompleteModels = [];
   List<TrackerGuide> _trackerGuides = [];
   List<String> _brands = [];
+  Map<String, int> _brandCounts = {};
   Map<String, String> _brandLogos = {};
+  Timer? _cacheSaveTimer;
 
   String _searchQuery = '';
   SortMode _sortMode = SortMode.nameAsc;
@@ -101,10 +104,10 @@ class AppState extends ChangeNotifier {
 
   List<CarModel> get filteredModels => _filteredModels;
   List<CarModel> get allModels => _allModels;
-  List<CarModel> get incompleteModels =>
-      _allModels.where((m) => m.isIncomplete).toList();
+  List<CarModel> get incompleteModels => _incompleteModels;
   List<TrackerGuide> get trackerGuides => _trackerGuides;
   List<String> get brands => _brands;
+  Map<String, int> get brandCounts => _brandCounts;
   Map<String, String> get brandLogos => _brandLogos;
 
   String get searchQuery => _searchQuery;
@@ -426,7 +429,7 @@ class AppState extends ChangeNotifier {
             _isOffline = false;
             _rebuildDerivedState();
             notifyListeners();
-            cacheService.saveCachedModels(_allModels);
+            _scheduleCacheSave();
           }
         },
         onError: (_) {},
@@ -764,14 +767,28 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  void _scheduleCacheSave() {
+    _cacheSaveTimer?.cancel();
+    _cacheSaveTimer = Timer(const Duration(milliseconds: 1500), () {
+      cacheService.saveCachedModels(_allModels);
+    });
+  }
+
   void _rebuildDerivedState() {
-    final brandSet = <String>{};
+    final counts = <String, int>{};
+    final incomplete = <CarModel>[];
     int minY = 2030;
     int maxY = 1980;
     bool foundAnyYear = false;
 
     for (final m in _allModels) {
-      if (m.brand.trim().isNotEmpty) brandSet.add(m.brand.trim());
+      final b = m.brand.trim();
+      if (b.isNotEmpty) {
+        counts[b] = (counts[b] ?? 0) + 1;
+      }
+      if (m.isIncomplete) {
+        incomplete.add(m);
+      }
       final yr = m.yearRange;
       if (yr != null) {
         foundAnyYear = true;
@@ -780,7 +797,9 @@ class AppState extends ChangeNotifier {
       }
     }
 
-    _brands = brandSet.toList()
+    _brandCounts = counts;
+    _incompleteModels = incomplete;
+    _brands = counts.keys.toList()
       ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
 
     if (foundAnyYear && minY <= maxY) {
@@ -798,12 +817,24 @@ class AppState extends ChangeNotifier {
     final normQuery = normalizeText(_searchQuery);
 
     final list = _allModels.where((m) {
+      // Cheapest O(1) checks first to skip 3000+ StarLine entries immediately
+      if (_canFilterMode == CanFilterMode.withoutCan && m.source == 'starline') {
+        return false;
+      }
+      if (_canFilterMode == CanFilterMode.withCan &&
+          !(m.hasCanData || m.hasStarlineData)) {
+        return false;
+      }
+      if (_onlyWithPhoto && !m.hasPhoto) return false;
+
       // Brand include / exclude
       if (_selectedBrands.isNotEmpty) {
         final match = _selectedBrands.contains(m.brandNormalized);
         if (_excludeBrands && match) return false;
         if (!_excludeBrands && !match) return false;
       }
+
+      if (normQuery.isNotEmpty && !m.matchesQuery(normQuery)) return false;
 
       // Side include / exclude
       if (_selectedSides.isNotEmpty) {
@@ -826,15 +857,6 @@ class AppState extends ChangeNotifier {
         }
       }
 
-      if (_canFilterMode == CanFilterMode.withoutCan && m.source == 'starline') {
-        return false;
-      }
-      if (_canFilterMode == CanFilterMode.withCan &&
-          !(m.hasCanData || m.hasStarlineData)) {
-        return false;
-      }
-      if (_onlyWithPhoto && !m.hasPhoto) return false;
-      if (normQuery.isNotEmpty && !m.matchesQuery(normQuery)) return false;
       return true;
     }).toList();
 

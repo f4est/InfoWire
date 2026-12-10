@@ -88,6 +88,8 @@ class CarModel {
   final int createdAtMillis;
   final int updatedAtMillis;
 
+  static final RegExp _yearRegExp = RegExp(r'(19|20)\d{2}');
+
   // Precomputed lowercase search string for instant 0ms filtering in memory
   late final String _searchBlob = [
     brandNormalized,
@@ -204,9 +206,9 @@ class CarModel {
       canPlus.hasPhoto ||
       canMinus.hasPhoto;
 
-  bool get hasPhoto => hasMainPhoto || hasAnyWirePhoto;
+  late final bool hasPhoto = hasMainPhoto || hasAnyWirePhoto;
 
-  bool get hasCanData =>
+  late final bool hasCanData =
       canH.hasAnyContent ||
       canL.hasAnyContent ||
       canPlus.hasAnyContent ||
@@ -214,7 +216,7 @@ class CarModel {
 
   bool get hasStarlineData => starlineSections.isNotEmpty;
 
-  bool get isIncomplete =>
+  late final bool isIncomplete =
       !starter.hasAnyContent &&
       !fuelPump.hasAnyContent &&
       !ignition.hasAnyContent &&
@@ -222,8 +224,10 @@ class CarModel {
       !minus.hasAnyContent &&
       !hasCanData;
 
-  ({int min, int max})? get yearRange {
-    final matches = RegExp(r'(19|20)\d{2}').allMatches(year);
+  late final ({int min, int max})? yearRange = _computeYearRange();
+
+  ({int min, int max})? _computeYearRange() {
+    final matches = _yearRegExp.allMatches(year);
     if (matches.isEmpty) return null;
     final nums = matches.map((m) => int.parse(m.group(0)!)).toList()..sort();
     return (min: nums.first, max: nums.last);

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
@@ -23,11 +24,25 @@ class BrandModelPickerScreenState extends State<BrandModelPickerScreen> {
   final ScrollController _gridScrollCtrl = ScrollController();
   final _picker = ImagePicker();
   final _cloudinary = CloudinaryService();
+  Timer? _searchDebounce;
 
   String? _selectedBrand;
   bool _showIncompleteOnly = false;
   bool _uploadingBrandLogo = false;
   String _query = '';
+
+  void _onQueryChanged(String value) {
+    _searchDebounce?.cancel();
+    if (value.isEmpty) {
+      setState(() => _query = '');
+      return;
+    }
+    _searchDebounce = Timer(const Duration(milliseconds: 150), () {
+      if (mounted) {
+        setState(() => _query = value);
+      }
+    });
+  }
 
   bool handleBack() {
     if (_selectedBrand != null || _showIncompleteOnly || _query.isNotEmpty) {
@@ -44,6 +59,7 @@ class BrandModelPickerScreenState extends State<BrandModelPickerScreen> {
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _queryCtrl.dispose();
     _gridScrollCtrl.dispose();
     super.dispose();
@@ -95,14 +111,8 @@ class BrandModelPickerScreenState extends State<BrandModelPickerScreen> {
         final incomplete = state.incompleteModels;
         final normQuery = normalizeText(_query);
 
-        final brandCounts = <String, int>{};
-        for (final m in all) {
-          final b = m.brand.trim();
-          if (b.isEmpty) continue;
-          brandCounts[b] = (brandCounts[b] ?? 0) + 1;
-        }
-        final sortedBrands = brandCounts.keys.toList()
-          ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+        final brandCounts = state.brandCounts;
+        final sortedBrands = state.brands;
 
         final List<CarModel> matchingModels;
         if (_showIncompleteOnly) {
@@ -163,7 +173,7 @@ class BrandModelPickerScreenState extends State<BrandModelPickerScreen> {
                 padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
                 child: TextField(
                   controller: _queryCtrl,
-                  onChanged: (v) => setState(() => _query = v),
+                  onChanged: _onQueryChanged,
                   decoration: InputDecoration(
                     hintText: _selectedBrand == null
                         ? 'Быстрый поиск (Creta, Camry, Solaris)...'
@@ -173,6 +183,7 @@ class BrandModelPickerScreenState extends State<BrandModelPickerScreen> {
                         ? IconButton(
                             icon: const Icon(Icons.clear),
                             onPressed: () {
+                              _searchDebounce?.cancel();
                               _queryCtrl.clear();
                               setState(() => _query = '');
                             },

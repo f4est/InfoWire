@@ -2,11 +2,32 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/car_model.dart';
 import '../models/tracker_guide.dart';
 import '../utils/local_cipher.dart';
+
+List<CarModel> _decodeModelsIsolate(Map<String, String> payload) {
+  final raw = payload['raw'] ?? '';
+  final secret = payload['secret'] ?? '';
+  final content = LocalCipher.decryptText(raw, secret);
+  if (content == null || content.trim().isEmpty) return [];
+  final decoded = jsonDecode(content);
+  if (decoded is! List) return [];
+  return decoded
+      .whereType<Map>()
+      .map((e) => CarModel.fromMap(Map<String, dynamic>.from(e)))
+      .toList();
+}
+
+String _encodeModelsIsolate(Map<String, dynamic> payload) {
+  final modelsJson = payload['modelsJson'] as List<Map<String, dynamic>>;
+  final secret = payload['secret'] as String;
+  final encoded = jsonEncode(modelsJson);
+  return LocalCipher.encryptText(encoded, secret);
+}
 
 class LocalCacheService {
   static const _cacheFileName = 'car_models_cache.json';
@@ -51,15 +72,12 @@ class LocalCacheService {
       final file = await _getCacheFile();
       if (!await file.exists()) return [];
       final raw = await file.readAsString();
+      if (raw.trim().isEmpty) return [];
       final secret = await _getDeviceSecret();
-      final content = LocalCipher.decryptText(raw, secret);
-      if (content == null || content.trim().isEmpty) return [];
-      final decoded = jsonDecode(content);
-      if (decoded is! List) return [];
-      return decoded
-          .whereType<Map>()
-          .map((e) => CarModel.fromMap(Map<String, dynamic>.from(e)))
-          .toList();
+      return await compute(
+        _decodeModelsIsolate,
+        {'raw': raw, 'secret': secret},
+      );
     } catch (_) {
       return [];
     }
@@ -69,8 +87,11 @@ class LocalCacheService {
     try {
       final file = await _getCacheFile();
       final secret = await _getDeviceSecret();
-      final encoded = jsonEncode(models.map((m) => m.toCacheJson()).toList());
-      final encrypted = LocalCipher.encryptText(encoded, secret);
+      final modelsJson = models.map((m) => m.toCacheJson()).toList();
+      final encrypted = await compute(
+        _encodeModelsIsolate,
+        {'modelsJson': modelsJson, 'secret': secret},
+      );
       await file.writeAsString(encrypted, flush: true);
     } catch (_) {
       // Ignore cache write errors so UI never blocks

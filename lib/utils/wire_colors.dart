@@ -28,15 +28,25 @@ const Map<String, Color> _wirePalette = {
   'золот': Color(0xFFD97706),
 };
 
+final RegExp _variantSplitRegex = RegExp(r'(?:\s*,\s*|\s+или\s+)');
+final Map<String, WireColorSpec?> _wireColorCache = {};
+
 /// Parses a Russian wire color description (e.g. "синий/белый",
 /// "черный с красной полосой", "зелено-желтый") preserving mention order.
 WireColorSpec? parseWireColorSpec(String rawText) {
+  if (_wireColorCache.containsKey(rawText)) {
+    return _wireColorCache[rawText];
+  }
+
   final text = normalizeText(rawText);
-  if (text.isEmpty) return null;
+  if (text.isEmpty) {
+    if (_wireColorCache.length >= 500) _wireColorCache.clear();
+    _wireColorCache[rawText] = null;
+    return null;
+  }
 
   // Take first variant if multiple separated by comma or "или"
-  final firstVariant =
-      text.split(RegExp(r'(?:\s*,\s*|\s+или\s+)')).first.trim();
+  final firstVariant = text.split(_variantSplitRegex).first.trim();
   final target = firstVariant.isNotEmpty ? firstVariant : text;
 
   final matches = <({int index, Color color})>[];
@@ -47,7 +57,11 @@ WireColorSpec? parseWireColorSpec(String rawText) {
     }
   }
 
-  if (matches.isEmpty) return null;
+  if (matches.isEmpty) {
+    if (_wireColorCache.length >= 500) _wireColorCache.clear();
+    _wireColorCache[rawText] = null;
+    return null;
+  }
   matches.sort((a, b) => a.index.compareTo(b.index));
 
   final primary = matches.first.color;
@@ -59,7 +73,10 @@ WireColorSpec? parseWireColorSpec(String rawText) {
     }
   }
 
-  return WireColorSpec(primary: primary, stripe: stripe);
+  final spec = WireColorSpec(primary: primary, stripe: stripe);
+  if (_wireColorCache.length >= 500) _wireColorCache.clear();
+  _wireColorCache[rawText] = spec;
+  return spec;
 }
 
 /// Kept for backwards compatibility where a simple list of colors is needed.
