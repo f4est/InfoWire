@@ -93,9 +93,19 @@ jobs:
             --build-number=${{ steps.version.outputs.build }}
 
       - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ steps.version.outputs.tag }}
-          name: InfoWire ${{ steps.version.outputs.tag }}
-          files: build/app/outputs/flutter-apk/app-release.apk
-          generate_release_notes: true
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ steps.version.outputs.tag }}
+          TITLE: InfoWire ${{ steps.version.outputs.tag }}
+        run: |
+          APK="build/app/outputs/flutter-apk/app-release.apk"
+          for i in 1 2 3 4 5; do
+            if gh release view "$TAG" >/dev/null 2>&1; then
+              gh release upload "$TAG" "$APK" --clobber && exit 0
+            else
+              gh release create "$TAG" "$APK" --title "$TITLE" --generate-notes && exit 0
+            fi
+            echo "Attempt $i failed, retrying in 10s..."
+            sleep 10
+          done
+          gh release create "$TAG" "$APK" --title "$TITLE" --notes "Release $TAG"
