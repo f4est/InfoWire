@@ -465,7 +465,9 @@ class AppState extends ChangeNotifier {
           if (!doc.exists || doc.data() == null) return;
           final updated = AppUser.fromMap(doc.data()!);
           final dev = await authService.getDeviceIdentity();
-          if (updated.isBlocked || !updated.isDeviceAllowed(dev.deviceId)) {
+          if (updated.isBlocked ||
+              updated.isExpired ||
+              !updated.isDeviceAllowed(dev.deviceId)) {
             await logout();
             return;
           }

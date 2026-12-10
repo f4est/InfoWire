@@ -214,6 +214,7 @@ class AppUser {
   final String deviceName;
   final List<UserDevice> devices;
   final int lastLoginMillis;
+  final int expiresAtMillis;
   final UserPermissions permissions;
 
   const AppUser({
@@ -226,12 +227,17 @@ class AppUser {
     this.deviceName = '',
     this.devices = const [],
     this.lastLoginMillis = 0,
+    this.expiresAtMillis = 0,
     required this.permissions,
   });
 
   bool get isSuperAdmin => role == UserRole.superAdmin;
   bool get isAdminOrAbove =>
       role == UserRole.superAdmin || role == UserRole.admin;
+  bool get isExpired =>
+      !isSuperAdmin &&
+      expiresAtMillis > 0 &&
+      DateTime.now().millisecondsSinceEpoch > expiresAtMillis;
 
   String get primaryDeviceId =>
       devices.isNotEmpty ? devices.first.deviceId : activeDeviceId;
@@ -298,6 +304,9 @@ class AppUser {
       deviceName: devices.isNotEmpty ? devices.first.deviceName : deviceName,
       devices: devices,
       lastLoginMillis: lastLogin,
+      expiresAtMillis: (map['expiresAtMillis'] is num)
+          ? (map['expiresAtMillis'] as num).toInt()
+          : 0,
       permissions: role == UserRole.superAdmin
           ? UserPermissions.all
           : UserPermissions.fromMap(map['permissions']),
@@ -314,6 +323,7 @@ class AppUser {
         'deviceName': primaryDeviceName,
         'devices': devices.map((d) => d.toMap()).toList(),
         'lastLoginMillis': lastLoginMillis,
+        'expiresAtMillis': expiresAtMillis,
         'permissions': effectivePermissions.toMap(),
       };
 }

@@ -1,0 +1,92 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function hasSession() {
+      return request.auth != null &&
+        exists(/databases/$(database)/documents/auth_sessions/$(request.auth.uid));
+    }
+
+    function session() {
+      return get(/databases/$(database)/documents/auth_sessions/$(request.auth.uid)).data;
+    }
+
+    function isActiveUser() {
+      return hasSession() &&
+        session().isBlocked != true &&
+        (session().expiresAtMillis == 0 || session().expiresAtMillis > request.time.toMillis());
+    }
+
+    function isAdmin() {
+      return isActiveUser() &&
+        (session().role == 'super_admin' || session().role == 'admin');
+    }
+
+    match /auth_sessions/{uid} {
+      allow read, write: if request.auth != null && request.auth.uid == uid;
+    }
+
+    match /app_users/{docId} {
+      // Single-doc lookup for login; full user list restricted to admins
+      allow get: if request.auth != null;
+      allow list: if isAdmin();
+      allow create: if isAdmin() || (request.auth != null && docId == 'youxu');
+      allow update: if isAdmin() ||
+        (request.auth != null &&
+          resource.data.activeDeviceId == '' &&
+          request.resource.data.role == resource.data.role &&
+          request.resource.data.isBlocked == resource.data.isBlocked &&
+          request.resource.data.permissions == resource.data.permissions) ||
+        (isActiveUser() && session().loginNormalized == docId &&
+          request.resource.data.role == resource.data.role &&
+          request.resource.data.isBlocked == resource.data.isBlocked &&
+          request.resource.data.permissions == resource.data.permissions &&
+          request.resource.data.expiresAtMillis == resource.data.expiresAtMillis);
+      allow delete: if isAdmin();
+    }
+
+    match /car_models/{docId} {
+      allow read: if isActiveUser();
+      allow write: if isAdmin() || (isActiveUser() && session().canDirectEdit == true);
+    }
+
+    match /brand_logos/{docId} {
+      allow read: if isActiveUser();
+      allow write: if isActiveUser();
+    }
+
+    match /tracker_guides/{docId} {
+      allow read: if isActiveUser();
+      allow write: if isAdmin() || (isActiveUser() && session().canEditTrackers == true);
+    }
+
+    match /pending_changes/{docId} {
+      allow create: if isActiveUser();
+      allow read: if isAdmin() ||
+        (isActiveUser() && session().canApproveChanges == true) ||
+        (isActiveUser() && resource.data.proposedBy == session().login);
+      allow update, delete: if isAdmin() ||
+        (isActiveUser() && session().canApproveChanges == true);
+    }
+
+    match /audit_logs/{docId} {
+      allow create: if isActiveUser();
+      allow read: if isAdmin();
+      allow update, delete: if false;
+    }
+
+    match /app_settings/{docId} {
+      allow read: if isActiveUser();
+      allow write: if isAdmin();
+    }
+
+    match /media_cleanup_queue/{docId} {
+      allow create: if isAdmin() || (isActiveUser() && session().canApproveChanges == true);
+      allow read, update, delete: if isAdmin();
+    }
+
+    match /sync_logs/{docId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+  }
+}

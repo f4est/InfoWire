@@ -10,10 +10,12 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/app_user.dart';
 import '../models/car_model.dart';
 import '../models/pending_change.dart';
+import '../utils/local_cipher.dart';
 import '../utils/normalizer.dart';
 
 class AuthService {
   static const _usersCollection = 'app_users';
+  static const _sessionsCollection = 'auth_sessions';
   static const _pendingCollection = 'pending_changes';
   static const _auditCollection = 'audit_logs';
   static const _mediaCleanupCollection = 'media_cleanup_queue';
@@ -83,7 +85,12 @@ class AuthService {
 
   Future<void> saveCachedUser(AppUser user) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_keyCachedUserJson, jsonEncode(user.toMap()));
+    final device = await getDeviceIdentity();
+    final encrypted = LocalCipher.encryptText(
+      jsonEncode(user.toMap()),
+      device.deviceId,
+    );
+    await prefs.setString(_keyCachedUserJson, encrypted);
   }
 
   Future<AppUser?> loadCachedUser() async {
@@ -91,16 +98,54 @@ class AuthService {
       final prefs = await SharedPreferences.getInstance();
       final raw = prefs.getString(_keyCachedUserJson);
       if (raw == null || raw.isEmpty) return null;
-      return AppUser.fromMap(Map<String, dynamic>.from(jsonDecode(raw) as Map));
+      final device = await getDeviceIdentity();
+      final decrypted = LocalCipher.decryptText(raw, device.deviceId);
+      if (decrypted == null || decrypted.isEmpty) return null;
+      return AppUser.fromMap(
+        Map<String, dynamic>.from(jsonDecode(decrypted) as Map),
+      );
     } catch (_) {
       return null;
     }
+  }
+
+  Future<void> _syncAuthSession(AppUser user, String deviceId) async {
+    try {
+      final uid = FirebaseAuth.instance.currentUser?.uid;
+      if (uid == null || uid.isEmpty) return;
+      final perms = user.effectivePermissions;
+      await FirebaseFirestore.instance
+          .collection(_sessionsCollection)
+          .doc(uid)
+          .set({
+        'login': user.login,
+        'loginNormalized': user.loginNormalized,
+        'role': user.role.firestoreValue,
+        'isBlocked': user.isBlocked,
+        'canDirectEdit': perms.canDirectEdit,
+        'canEditTrackers': perms.canEditTrackers,
+        'canManageUsers': perms.canManageUsers,
+        'canApproveChanges': perms.canApproveChanges,
+        'deviceId': deviceId,
+        'expiresAtMillis': user.expiresAtMillis,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    } catch (_) {}
   }
 
   Future<void> clearSessionLogin() async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.remove(_keySavedLogin);
     await prefs.remove(_keyCachedUserJson);
+    try {
+      final uid = FirebaseAuth.instance.currentUser?.uid;
+      if (uid != null && uid.isNotEmpty) {
+        await FirebaseFirestore.instance
+            .collection(_sessionsCollection)
+            .doc(uid)
+            .delete();
+      }
+    } catch (_) {}
   }
 
   Future<void> ensureSuperAdminExists() async {
@@ -147,6 +192,9 @@ class AuthService {
         }
         if (res['isRooted'] == true) {
           throw Exception('На устройствах с Root / Magisk вход запрещён');
+        }
+        if (res['isEmulator'] == true) {
+          throw Exception('Вход с эмулятора запрещён политикой безопасности');
         }
       }
     } on MissingPluginException {
@@ -204,6 +252,11 @@ class AuthService {
       }
       if (user.isBlocked) {
         throw Exception('Аккаунт заблокирован администратором');
+      }
+      if (user.isExpired) {
+        throw Exception(
+          'Срок действия подписки истёк. Обратитесь к администратору.',
+        );
       }
 
       if (!user.isDeviceAllowed(device.deviceId)) {
@@ -272,10 +325,12 @@ class AuthService {
             nextDevices.isNotEmpty ? nextDevices.first.deviceName : device.deviceName,
         devices: nextDevices,
         lastLoginMillis: nowMillis,
+        expiresAtMillis: user.expiresAtMillis,
         permissions: user.effectivePermissions,
       );
     });
 
+    await _syncAuthSession(loggedInUser, device.deviceId);
     await saveSessionLogin(loggedInUser.loginNormalized);
     await saveCachedUser(loggedInUser);
     await logAudit(
@@ -307,10 +362,13 @@ class AuthService {
         return (user: null, isOffline: false);
       }
       final user = AppUser.fromMap(snap.data()!, fallbackId: snap.id);
-      if (user.isBlocked) return (user: null, isOffline: false);
+      if (user.isBlocked || user.isExpired) {
+        return (user: null, isOffline: false);
+      }
       if (!user.isDeviceAllowed(device.deviceId)) {
         return (user: null, isOffline: false);
       }
+      await _syncAuthSession(user, device.deviceId);
       await saveCachedUser(user);
       return (user: user, isOffline: false);
     } catch (_) {
@@ -318,6 +376,7 @@ class AuthService {
       if (cached != null &&
           cached.loginNormalized == normLogin &&
           !cached.isBlocked &&
+          !cached.isExpired &&
           cached.isDeviceAllowed(device.deviceId)) {
         return (user: cached, isOffline: true);
       }
@@ -348,6 +407,7 @@ class AuthService {
     required UserRole role,
     required UserPermissions permissions,
     required String actorLogin,
+    int expiresAtMillis = 0,
   }) async {
     final trimmed = login.trim();
     final norm = normalizeText(trimmed);
@@ -374,6 +434,7 @@ class AuthService {
       'deviceName': '',
       'devices': [],
       'lastLoginMillis': 0,
+      'expiresAtMillis': expiresAtMillis,
       'permissions': permissions.toMap(),
       'createdAt': FieldValue.serverTimestamp(),
     });
@@ -394,6 +455,7 @@ class AuthService {
     final payload = <String, dynamic>{
       'role': user.role.firestoreValue,
       'isBlocked': user.isBlocked,
+      'expiresAtMillis': user.expiresAtMillis,
       'permissions': user.permissions.toMap(),
     };
     if (!user.permissions.allowMultipleDevices) {

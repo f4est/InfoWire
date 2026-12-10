@@ -86,6 +86,10 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
     final passCtrl = TextEditingController();
     UserRole selectedRole = UserRole.user;
     UserPermissions perms = UserPermissions.userDefaults;
+    int expiresAtMillis = 0;
+
+    int addDaysMillis(int days) =>
+        DateTime.now().add(Duration(days: days)).millisecondsSinceEpoch;
 
     final created = await showDialog<bool>(
       context: context,
@@ -137,6 +141,50 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                     },
                   ),
                 ],
+                const SizedBox(height: 12),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'Срок доступа',
+                    style: Theme.of(context).textTheme.labelMedium,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    ChoiceChip(
+                      label: const Text('Бессрочно'),
+                      selected: expiresAtMillis == 0,
+                      onSelected: (_) =>
+                          setDialogState(() => expiresAtMillis = 0),
+                    ),
+                    ChoiceChip(
+                      label: const Text('1 мес'),
+                      selected: expiresAtMillis > 0 &&
+                          expiresAtMillis <= addDaysMillis(35),
+                      onSelected: (_) => setDialogState(
+                        () => expiresAtMillis = addDaysMillis(30),
+                      ),
+                    ),
+                    ChoiceChip(
+                      label: const Text('3 мес'),
+                      selected: expiresAtMillis > addDaysMillis(35) &&
+                          expiresAtMillis <= addDaysMillis(95),
+                      onSelected: (_) => setDialogState(
+                        () => expiresAtMillis = addDaysMillis(90),
+                      ),
+                    ),
+                    ChoiceChip(
+                      label: const Text('1 год'),
+                      selected: expiresAtMillis > addDaysMillis(95),
+                      onSelected: (_) => setDialogState(
+                        () => expiresAtMillis = addDaysMillis(365),
+                      ),
+                    ),
+                  ],
+                ),
               ],
             ),
           ),
@@ -154,6 +202,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                     role: selectedRole,
                     permissions: perms,
                     actorLogin: current.login,
+                    expiresAtMillis: expiresAtMillis,
                   );
                   if (ctx.mounted) Navigator.pop(ctx, true);
                 } catch (e) {
@@ -197,6 +246,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
 
     UserRole role = target.role;
     bool isBlocked = target.isBlocked;
+    int expiresAtMillis = target.expiresAtMillis;
     UserPermissions perms = target.permissions;
     final newPassCtrl = TextEditingController();
 
@@ -296,6 +346,67 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                       title: const Text('Заблокировать аккаунт'),
                       value: isBlocked,
                       onChanged: (v) => setSheetState(() => isBlocked = v),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      expiresAtMillis == 0
+                          ? 'Доступ: бессрочно'
+                          : 'Доступ до: ${_formatDateOnly(expiresAtMillis)}',
+                      style: Theme.of(context).textTheme.labelLarge,
+                    ),
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      children: [
+                        ActionChip(
+                          label: const Text('Бессрочно'),
+                          onPressed: () =>
+                              setSheetState(() => expiresAtMillis = 0),
+                        ),
+                        ActionChip(
+                          label: const Text('+30 дней'),
+                          onPressed: () => setSheetState(() {
+                            final base = expiresAtMillis >
+                                    DateTime.now().millisecondsSinceEpoch
+                                ? DateTime.fromMillisecondsSinceEpoch(
+                                    expiresAtMillis,
+                                  )
+                                : DateTime.now();
+                            expiresAtMillis = base
+                                .add(const Duration(days: 30))
+                                .millisecondsSinceEpoch;
+                          }),
+                        ),
+                        ActionChip(
+                          label: const Text('+90 дней'),
+                          onPressed: () => setSheetState(() {
+                            final base = expiresAtMillis >
+                                    DateTime.now().millisecondsSinceEpoch
+                                ? DateTime.fromMillisecondsSinceEpoch(
+                                    expiresAtMillis,
+                                  )
+                                : DateTime.now();
+                            expiresAtMillis = base
+                                .add(const Duration(days: 90))
+                                .millisecondsSinceEpoch;
+                          }),
+                        ),
+                        ActionChip(
+                          label: const Text('+1 год'),
+                          onPressed: () => setSheetState(() {
+                            final base = expiresAtMillis >
+                                    DateTime.now().millisecondsSinceEpoch
+                                ? DateTime.fromMillisecondsSinceEpoch(
+                                    expiresAtMillis,
+                                  )
+                                : DateTime.now();
+                            expiresAtMillis = base
+                                .add(const Duration(days: 365))
+                                .millisecondsSinceEpoch;
+                          }),
+                        ),
+                      ],
                     ),
                     const SizedBox(height: 8),
                     TextField(
@@ -489,6 +600,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                         deviceName: target.primaryDeviceName,
                         devices: target.devices,
                         lastLoginMillis: target.lastLoginMillis,
+                        expiresAtMillis: expiresAtMillis,
                         permissions: perms,
                       );
                       await widget.appState.authService.updateUser(
@@ -548,6 +660,12 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
     final dt = DateTime.fromMillisecondsSinceEpoch(millis).toLocal();
     String p(int n) => n.toString().padLeft(2, '0');
     return '${p(dt.day)}.${p(dt.month)} ${p(dt.hour)}:${p(dt.minute)}';
+  }
+
+  String _formatDateOnly(int millis) {
+    final dt = DateTime.fromMillisecondsSinceEpoch(millis).toLocal();
+    String p(int n) => n.toString().padLeft(2, '0');
+    return '${p(dt.day)}.${p(dt.month)}.${dt.year}';
   }
 
   Widget _buildTabToolbar({
@@ -908,6 +1026,10 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                                     if (u.permissions.allowMultipleDevices &&
                                         !u.isSuperAdmin)
                                       'Мульти-вход',
+                                    if (u.expiresAtMillis > 0)
+                                      (u.isExpired
+                                          ? 'Подписка истекла'
+                                          : 'До ${_formatDateOnly(u.expiresAtMillis)}'),
                                     _formatTime(u.lastLoginMillis),
                                   ].join(' • '),
                                 ),

@@ -82,7 +82,7 @@ jobs:
           ANDROID_KEY_PASS: ${{ secrets.ANDROID_KEY_PASS }}
         run: |
           flutter build apk --release \
-            --target-platform android-arm64 \
+            --target-platform android-arm64,android-armeabi-v7a \
             --obfuscate \
             --split-debug-info=build/app/outputs/symbols \
             --build-name=${{ steps.version.outputs.name }} \

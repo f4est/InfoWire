@@ -267,4 +267,34 @@ void main() {
       'https://res.cloudinary.com/ugo29luh/image/upload/v1/wire_new.webp',
     });
   });
+
+  test('AppUser.isExpired checks subscription expiration accurately', () {
+    final past = DateTime.now()
+        .subtract(const Duration(days: 1))
+        .millisecondsSinceEpoch;
+    final future = DateTime.now()
+        .add(const Duration(days: 10))
+        .millisecondsSinceEpoch;
+
+    final expired = AppUser.fromMap({
+      'login': 'buyer1',
+      'role': 'user',
+      'expiresAtMillis': past,
+    });
+    expect(expired.isExpired, isTrue);
+
+    final active = AppUser.fromMap({
+      'login': 'buyer2',
+      'role': 'user',
+      'expiresAtMillis': future,
+    });
+    expect(active.isExpired, isFalse);
+
+    final unlimited = AppUser.fromMap({
+      'login': 'buyer3',
+      'role': 'user',
+      'expiresAtMillis': 0,
+    });
+    expect(unlimited.isExpired, isFalse);
+  });
 }

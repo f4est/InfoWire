@@ -134,6 +134,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return '${pad(dt.day)}.${pad(dt.month)}.${dt.year} ${pad(dt.hour)}:${pad(dt.minute)}';
   }
 
+  String _formatDate(int millis) {
+    final dt = DateTime.fromMillisecondsSinceEpoch(millis).toLocal();
+    String pad(int n) => n.toString().padLeft(2, '0');
+    return '${pad(dt.day)}.${pad(dt.month)}.${dt.year}';
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -222,6 +228,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           'Без лимита устройств'
                         else if (user.deviceName.isNotEmpty)
                           user.deviceName,
+                        if (!user.isSuperAdmin && user.expiresAtMillis > 0)
+                          'До ${_formatDate(user.expiresAtMillis)}',
                         state.isOffline ? 'Оффлайн' : 'Онлайн',
                       ].join(' • '),
                     ),
