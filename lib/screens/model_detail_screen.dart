@@ -450,42 +450,73 @@ class _ModelDetailScreenState extends State<ModelDetailScreen> {
                                     ),
                                   ]),
                                 ),
-                              1 => Column(
+                              1 => Builder(
                                   key: const ValueKey<int>(1),
-                                  children: [
-                                    if (current.allPhotos.isNotEmpty)
-                                      _CanMainPhotoCard(
-                                        photoUrl: current.mainPhotoUrl,
-                                        photoCount: current.allPhotos.length,
-                                        onTap: () => _openFullScreenGallery(
-                                          context,
-                                          current.allPhotos,
-                                          title: '${current.displayTitle} — CAN',
-                                        ),
-                                      ),
-                                    ..._buildWireCards(context, [
-                                      (
-                                        title: 'CAN-H',
-                                        icon: Icons.hub_outlined,
-                                        field: current.canH,
-                                      ),
-                                      (
-                                        title: 'CAN-L',
-                                        icon: Icons.account_tree_outlined,
-                                        field: current.canL,
-                                      ),
-                                      (
-                                        title: 'CAN Плюс (+)',
-                                        icon: Icons.add_circle_outline,
-                                        field: current.canPlus,
-                                      ),
-                                      (
-                                        title: 'CAN Минус (-)',
-                                        icon: Icons.remove_circle_outline,
-                                        field: current.canMinus,
-                                      ),
-                                    ]),
-                                  ],
+                                  builder: (context) {
+                                    final canAPhotos =
+                                        _extractCanAPhotos(current);
+                                    final mainCanPhoto =
+                                        canAPhotos.mainPhoto.isNotEmpty
+                                            ? canAPhotos.mainPhoto
+                                            : current.mainPhotoUrl;
+                                    final wireCanPhoto = canAPhotos.wirePhoto;
+                                    WireField withCanPhoto(WireField f) =>
+                                        f.hasPhoto || wireCanPhoto.isEmpty
+                                            ? f
+                                            : WireField(
+                                                raw: f.raw,
+                                                normalized: f.normalized,
+                                                variants: f.variants,
+                                                photoUrl: wireCanPhoto,
+                                              );
+
+                                    return Column(
+                                      children: [
+                                        if (mainCanPhoto.isNotEmpty)
+                                          _CanMainPhotoCard(
+                                            photoUrl: mainCanPhoto,
+                                            photoCount: canAPhotos.allPhotos.isNotEmpty
+                                                ? canAPhotos.allPhotos.length
+                                                : current.allPhotos.length,
+                                            title: canAPhotos.mainPhoto.isNotEmpty
+                                                ? 'Главное фото подключения CAN'
+                                                : 'Главное фото',
+                                            onTap: () => _openFullScreenGallery(
+                                              context,
+                                              canAPhotos.allPhotos.isNotEmpty
+                                                  ? canAPhotos.allPhotos
+                                                  : current.allPhotos,
+                                              title:
+                                                  '${current.displayTitle} — CAN',
+                                            ),
+                                          ),
+                                        ..._buildWireCards(context, [
+                                          (
+                                            title: 'CAN-H',
+                                            icon: Icons.hub_outlined,
+                                            field: withCanPhoto(current.canH),
+                                          ),
+                                          (
+                                            title: 'CAN-L',
+                                            icon: Icons.account_tree_outlined,
+                                            field: withCanPhoto(current.canL),
+                                          ),
+                                          (
+                                            title: 'CAN Плюс (+)',
+                                            icon: Icons.add_circle_outline,
+                                            field:
+                                                withCanPhoto(current.canPlus),
+                                          ),
+                                          (
+                                            title: 'CAN Минус (-)',
+                                            icon: Icons.remove_circle_outline,
+                                            field:
+                                                withCanPhoto(current.canMinus),
+                                          ),
+                                        ]),
+                                      ],
+                                    );
+                                  },
                                 ),
                               _ => Column(
                                   key: const ValueKey<int>(2),
@@ -553,6 +584,44 @@ class _ModelDetailScreenState extends State<ModelDetailScreen> {
       SnackBar(content: Text(err ?? 'Модель удалена')),
     );
     Navigator.pop(context);
+  }
+
+  ({String mainPhoto, String wirePhoto, List<String> allPhotos})
+      _extractCanAPhotos(CarModel car) {
+    final sections = car.starlineSections;
+    if (sections.isEmpty) {
+      return (mainPhoto: '', wirePhoto: '', allPhotos: const []);
+    }
+    final ordered = [
+      ...sections.where(
+        (s) => (s['title'] ?? '').toString().toLowerCase().contains('can-a'),
+      ),
+      ...sections.where((s) {
+        final t = (s['title'] ?? '').toString().toLowerCase();
+        return t.contains('can') && !t.contains('can-a');
+      }),
+    ];
+    for (final sec in ordered) {
+      final pts = sec['points'];
+      if (pts is! List) continue;
+      for (final pt in pts) {
+        if (pt is! Map) continue;
+        final rawPhotos = pt['photos'];
+        if (rawPhotos is! List) continue;
+        final urls = rawPhotos
+            .map((e) => e.toString().trim())
+            .where((e) => e.isNotEmpty)
+            .toList();
+        if (urls.isNotEmpty) {
+          return (
+            mainPhoto: urls.first,
+            wirePhoto: urls.length > 1 ? urls[1] : urls.first,
+            allPhotos: urls,
+          );
+        }
+      }
+    }
+    return (mainPhoto: '', wirePhoto: '', allPhotos: const []);
   }
 
   List<Widget> _buildStarlineCards(
@@ -1278,11 +1347,13 @@ class _WireCard extends StatelessWidget {
 class _CanMainPhotoCard extends StatelessWidget {
   final String photoUrl;
   final int photoCount;
+  final String title;
   final VoidCallback onTap;
 
   const _CanMainPhotoCard({
     required this.photoUrl,
     required this.photoCount,
+    this.title = 'Главное фото',
     required this.onTap,
   });
 
@@ -1311,14 +1382,14 @@ class _CanMainPhotoCard extends StatelessWidget {
               children: [
                 Icon(Icons.photo_outlined, size: 17, color: colors.primary),
                 const SizedBox(width: 6),
-                Text(
-                  photoCount > 1
-                      ? 'Главное фото ($photoCount)'
-                      : 'Главное фото',
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    color: colors.primary,
+                Expanded(
+                  child: Text(
+                    photoCount > 1 ? '$title ($photoCount)' : title,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: colors.primary,
+                    ),
                   ),
                 ),
               ],

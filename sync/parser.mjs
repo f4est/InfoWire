@@ -190,7 +190,14 @@ export function parseSheetRows(rows) {
 
 export function extractStarlineConnections(detailJson) {
   const included = Array.isArray(detailJson?.included) ? detailJson.included : [];
-  const interfaces = included.filter((i) => i.type === 'car_interfaces');
+  const interfaces = included
+    .filter((i) => i.type === 'car_interfaces')
+    .sort((a, b) => {
+      const aName = (a.attributes?.name || '').toLowerCase();
+      const bName = (b.attributes?.name || '').toLowerCase();
+      const score = (n) => (n.includes('can-a') ? 0 : n.includes('can') ? 1 : 2);
+      return score(aName) - score(bName);
+    });
 
   let canH = '';
   let canL = '';
@@ -282,11 +289,13 @@ export function extractStarlineConnections(detailJson) {
       }
 
       if (photos.length > 0) {
-        if (pointHasCan && !canPhotoUrl) canPhotoUrl = photos[0];
-        if (pointHasCanH && !canHPhotoUrl) canHPhotoUrl = photos[0];
-        if (pointHasCanL && !canLPhotoUrl) canLPhotoUrl = photos[0];
-        if (pointHasCanPlus && !canPlusPhotoUrl) canPlusPhotoUrl = photos[0];
-        if (pointHasCanMinus && !canMinusPhotoUrl) canMinusPhotoUrl = photos[0];
+        const overviewPhoto = photos[0];
+        const wireCloseupPhoto = photos.length > 1 ? photos[1] : photos[0];
+        if (pointHasCan && !canPhotoUrl) canPhotoUrl = overviewPhoto;
+        if (pointHasCanH && !canHPhotoUrl) canHPhotoUrl = wireCloseupPhoto;
+        if (pointHasCanL && !canLPhotoUrl) canLPhotoUrl = wireCloseupPhoto;
+        if (pointHasCanPlus && !canPlusPhotoUrl) canPlusPhotoUrl = wireCloseupPhoto;
+        if (pointHasCanMinus && !canMinusPhotoUrl) canMinusPhotoUrl = wireCloseupPhoto;
       }
 
       if (desc || commentary || parsedWires.length > 0 || photos.length > 0) {
