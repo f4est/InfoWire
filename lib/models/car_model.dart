@@ -78,6 +78,7 @@ class CarModel {
   final WireField canPlus;
   final WireField canMinus;
   final WireField side;
+  final List<Map<String, dynamic>> starlineSections;
   final String photoUrl;
   final List<String> photos;
   final String autoPhotoUrl;
@@ -125,6 +126,7 @@ class CarModel {
     this.canPlus = WireField.empty,
     this.canMinus = WireField.empty,
     required this.side,
+    this.starlineSections = const [],
     required this.photoUrl,
     this.photos = const [],
     this.autoPhotoUrl = '',
@@ -209,6 +211,8 @@ class CarModel {
       canL.hasAnyContent ||
       canPlus.hasAnyContent ||
       canMinus.hasAnyContent;
+
+  bool get hasStarlineData => starlineSections.isNotEmpty;
 
   bool get isIncomplete =>
       !starter.hasAnyContent &&
@@ -295,6 +299,12 @@ class CarModel {
       canPlus: WireField.fromMap(canWires['canPlus']),
       canMinus: WireField.fromMap(canWires['canMinus']),
       side: WireField.fromMap(map['side']),
+      starlineSections: (map['starlineSections'] is List)
+          ? (map['starlineSections'] as List)
+              .whereType<Map>()
+              .map((e) => Map<String, dynamic>.from(e))
+              .toList()
+          : const [],
       photoUrl: mainPhoto.isNotEmpty
           ? mainPhoto
           : (photosList.isNotEmpty ? photosList.first : ''),
@@ -332,6 +342,7 @@ class CarModel {
           'canMinus': canMinus.toMap(),
         },
         'side': side.toMap(),
+        'starlineSections': starlineSections,
         'photoUrl': userPhotos.isNotEmpty ? userPhotos.first : '',
         'photos': userPhotos,
         'autoPhotoUrl': autoPhotoUrl.trim(),
@@ -366,6 +377,7 @@ class CarModel {
           'canMinus': canMinus.toMap(),
         },
         'side': side.toMap(),
+        'starlineSections': starlineSections,
         'photoUrl': userPhotos.isNotEmpty ? userPhotos.first : '',
         'photos': userPhotos,
         'autoPhotoUrl': autoPhotoUrl.trim(),

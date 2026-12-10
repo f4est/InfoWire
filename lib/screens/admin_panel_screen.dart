@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../models/app_user.dart';
@@ -21,6 +22,9 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
   List<AppUser> _users = [];
   List<PendingChange> _pending = [];
   List<AuditLogEntry> _auditLogs = [];
+  DocumentSnapshot<Map<String, dynamic>>? _auditLastDoc;
+  bool _auditHasMore = false;
+  bool _loadingMoreAudit = false;
   bool _loading = true;
 
   String _userQuery = '';
@@ -66,17 +70,44 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
       final results = await Future.wait([
         auth.fetchAllUsers(),
         auth.fetchPendingChanges(),
-        auth.fetchAuditLogs(limit: 25),
+        auth.fetchAuditLogsPage(limit: 25),
       ]);
       if (!mounted) return;
+      final auditPage = results[2] as ({
+        List<AuditLogEntry> items,
+        DocumentSnapshot<Map<String, dynamic>>? lastDoc,
+        bool hasMore,
+      });
       setState(() {
         _users = results[0] as List<AppUser>;
         _pending = results[1] as List<PendingChange>;
-        _auditLogs = results[2] as List<AuditLogEntry>;
+        _auditLogs = auditPage.items;
+        _auditLastDoc = auditPage.lastDoc;
+        _auditHasMore = auditPage.hasMore;
         _loading = false;
       });
     } catch (_) {
       if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _loadMoreAuditLogs() async {
+    if (_loadingMoreAudit || !_auditHasMore || _auditLastDoc == null) return;
+    setState(() => _loadingMoreAudit = true);
+    try {
+      final page = await widget.appState.authService.fetchAuditLogsPage(
+        limit: 25,
+        startAfterDoc: _auditLastDoc,
+      );
+      if (!mounted) return;
+      setState(() {
+        _auditLogs = [..._auditLogs, ...page.items];
+        _auditLastDoc = page.lastDoc ?? _auditLastDoc;
+        _auditHasMore = page.hasMore;
+        _loadingMoreAudit = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _loadingMoreAudit = false);
     }
   }
 
@@ -1076,6 +1107,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
     ];
 
     String? runningFile;
+    final statusMap = <String, String>{};
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -1138,7 +1170,11 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                           wf.title,
                           style: const TextStyle(fontWeight: FontWeight.w700),
                         ),
-                        subtitle: Text(wf.sub),
+                        subtitle: Text(
+                          statusMap[wf.file] != null
+                              ? '${wf.sub}\nСтатус: ${statusMap[wf.file]}'
+                              : wf.sub,
+                        ),
                         trailing: runningFile == wf.file
                             ? const SizedBox(
                                 width: 20,
@@ -1152,19 +1188,21 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                             : () async {
                                 setSheetState(() => runningFile = wf.file);
                                 try {
-                                  await widget.appState.authService
+                                  final st = await widget.appState.authService
                                       .triggerGithubWorkflow(
                                     workflowFile: wf.file,
                                     actorLogin: actor.login,
+                                    workflowTitle: wf.title,
                                   );
-                                  if (!ctx.mounted) return;
-                                  ScaffoldMessenger.of(ctx).showSnackBar(
-                                    SnackBar(
-                                      content: Text(
-                                        '«${wf.title}» поставлен в очередь!',
+                                  if (ctx.mounted) {
+                                    setSheetState(() => statusMap[wf.file] = st);
+                                    ScaffoldMessenger.of(ctx).showSnackBar(
+                                      SnackBar(
+                                        content: Text('«${wf.title}»: $st'),
                                       ),
-                                    ),
-                                  );
+                                    );
+                                  }
+                                  await _loadAll(silent: true);
                                 } catch (e) {
                                   if (!ctx.mounted) return;
                                   ScaffoldMessenger.of(ctx).showSnackBar(
@@ -1563,6 +1601,29 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                             onSortChanged: (v) =>
                                 setState(() => _auditSort = v),
                           ),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 4,
+                            ),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Text(
+                                  'Показано событий: ${logs.length}',
+                                  style: Theme.of(context).textTheme.bodySmall,
+                                ),
+                                if (_auditHasMore)
+                                  Text(
+                                    'Есть ещё записи',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .bodySmall
+                                        ?.copyWith(color: colors.primary),
+                                  ),
+                              ],
+                            ),
+                          ),
                           Expanded(
                             child: logs.isEmpty
                                 ? Center(
@@ -1573,15 +1634,77 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                                     ),
                                   )
                                 : ListView.builder(
-                                    padding: const EdgeInsets.all(12),
-                                    itemCount: logs.length,
+                                    padding: const EdgeInsets.fromLTRB(
+                                      12,
+                                      6,
+                                      12,
+                                      24,
+                                    ),
+                                    itemCount:
+                                        logs.length + (_auditHasMore ? 1 : 0),
                                     itemBuilder: (_, i) {
+                                      if (i == logs.length) {
+                                        return Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            vertical: 10,
+                                          ),
+                                          child: Center(
+                                            child: OutlinedButton.icon(
+                                              onPressed: _loadingMoreAudit
+                                                  ? null
+                                                  : _loadMoreAuditLogs,
+                                              icon: _loadingMoreAudit
+                                                  ? const SizedBox(
+                                                      width: 16,
+                                                      height: 16,
+                                                      child:
+                                                          CircularProgressIndicator(
+                                                        strokeWidth: 2,
+                                                      ),
+                                                    )
+                                                  : const Icon(
+                                                      Icons.expand_more_rounded,
+                                                    ),
+                                              label: const Text(
+                                                'Загрузить ещё 25',
+                                              ),
+                                            ),
+                                          ),
+                                        );
+                                      }
                                       final log = logs[i];
+                                      final act = normalizeText(log.action);
+                                      final isDanger = act.contains('блок') ||
+                                          act.contains('удал') ||
+                                          act.contains('отклон') ||
+                                          act.contains('анти-слив');
+                                      final isAction = act.contains('action') ||
+                                          act.contains('импорт');
+                                      final iconData = isDanger
+                                          ? Icons.warning_amber_rounded
+                                          : isAction
+                                              ? Icons.rocket_launch_outlined
+                                              : Icons.history_rounded;
+                                      final iconColor = isDanger
+                                          ? colors.error
+                                          : isAction
+                                              ? colors.primary
+                                              : colors.onSurfaceVariant;
                                       return Card(
                                         margin:
                                             const EdgeInsets.only(bottom: 6),
                                         child: ListTile(
                                           dense: true,
+                                          leading: CircleAvatar(
+                                            radius: 16,
+                                            backgroundColor: iconColor
+                                                .withValues(alpha: 0.14),
+                                            child: Icon(
+                                              iconData,
+                                              size: 16,
+                                              color: iconColor,
+                                            ),
+                                          ),
                                           title: Text(
                                             '${log.actorLogin}: ${log.action}',
                                             style: const TextStyle(

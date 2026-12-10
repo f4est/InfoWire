@@ -233,7 +233,8 @@ async function main() {
               canPlus: parseFieldWithRaw(''),
               canMinus: parseFieldWithRaw(''),
             },
-            side: parseFieldWithRaw(conn.side),
+            side: parseFieldWithRaw(''),
+            starlineSections: conn.starlineSections,
             photoUrl: '',
             photos: [],
             autoPhotoUrl,
@@ -245,7 +246,7 @@ async function main() {
           });
           createdCount++;
         } else {
-          // Enrich only empty fields on existing records
+          // Enrich only empty CAN / photo fields and update starlineSections
           const patch = {};
           let changed = false;
           const existingCanH = existing?.canWires?.canH?.raw || '';
@@ -264,8 +265,8 @@ async function main() {
             };
             changed = true;
           }
-          if (!(existing?.side?.raw || '') && conn.side) {
-            patch.side = parseFieldWithRaw(conn.side);
+          if (conn.starlineSections.length > 0) {
+            patch.starlineSections = conn.starlineSections;
             changed = true;
           }
           const hasAnyPhoto =

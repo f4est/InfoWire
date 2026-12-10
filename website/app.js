@@ -14,6 +14,7 @@ import {
   query,
   serverTimestamp,
   setDoc,
+  startAfter,
   where,
 } from 'https://www.gstatic.com/firebasejs/11.1.0/firebase-firestore.js';
 
@@ -724,6 +725,26 @@ function openCarModal(car) {
     }).join('');
   };
 
+  const renderStarline = (sections) => {
+    if (!Array.isArray(sections) || !sections.length) {
+      return '<div class="muted">Данных StarLine для этой модели пока нет</div>';
+    }
+    return sections.map((sec) => `
+      <div class="wire-row">
+        <strong style="color:var(--primary)">🔗 ${sec.title || 'Подключение'}</strong>
+        ${(sec.points || []).map((pt) => `
+          <div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border)">
+            ${pt.description ? `<div class="muted" style="font-weight:700;margin-bottom:4px">${pt.description}</div>` : ''}
+            ${(pt.wires || []).map((w) => {
+              const grad = showColors ? resolveColorGradient(w.description) : null;
+              return `<div style="display:flex;justify-content:space-between;align-items:center;margin:4px 0"><span><strong>${w.name}:</strong> ${w.description}</span>${grad ? `<span class="color-dot" style="width:34px;height:11px;background:${grad}"></span>` : ''}</div>`;
+            }).join('')}
+          </div>
+        `).join('')}
+      </div>
+    `).join('');
+  };
+
   $('modal-body').innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:12px;padding-right:36px;flex-wrap:wrap">
       <h2 style="margin:0">${car.brand} ${car.model} ${car.year ? `(${car.year})` : ''}</h2>
@@ -737,23 +758,37 @@ function openCarModal(car) {
     <div class="admin-tabs" style="margin:14px 0">
       <button class="admin-subtab active" id="tab-btn-main">Основные провода</button>
       <button class="admin-subtab" id="tab-btn-can">Подключение CAN</button>
+      <button class="admin-subtab" id="tab-btn-starline">StarLine</button>
     </div>
     <div id="wires-panel-main">${renderWires(mainWires)}</div>
     <div id="wires-panel-can" class="hidden">${renderWires(canWires)}</div>
+    <div id="wires-panel-starline" class="hidden">${renderStarline(car.starlineSections)}</div>
     ${car.notes ? `<h3>Заметки</h3><div class="wire-row">${car.notes}</div>` : ''}
   `;
 
   $('tab-btn-main').onclick = () => {
     $('tab-btn-main').classList.add('active');
     $('tab-btn-can').classList.remove('active');
+    $('tab-btn-starline').classList.remove('active');
     $('wires-panel-main').classList.remove('hidden');
     $('wires-panel-can').classList.add('hidden');
+    $('wires-panel-starline').classList.add('hidden');
   };
   $('tab-btn-can').onclick = () => {
     $('tab-btn-can').classList.add('active');
     $('tab-btn-main').classList.remove('active');
+    $('tab-btn-starline').classList.remove('active');
     $('wires-panel-can').classList.remove('hidden');
     $('wires-panel-main').classList.add('hidden');
+    $('wires-panel-starline').classList.add('hidden');
+  };
+  $('tab-btn-starline').onclick = () => {
+    $('tab-btn-starline').classList.add('active');
+    $('tab-btn-main').classList.remove('active');
+    $('tab-btn-can').classList.remove('active');
+    $('wires-panel-starline').classList.remove('hidden');
+    $('wires-panel-main').classList.add('hidden');
+    $('wires-panel-can').classList.add('hidden');
   };
   if (canEdit) $('modal-edit-car').onclick = () => openCarFormModal(car);
   if (canDelete) {
@@ -783,6 +818,26 @@ function openCarFormModal(existingCar = null) {
     canL: existingCar?.canWires?.canL?.photoUrl || '',
     canPlus: existingCar?.canWires?.canPlus?.photoUrl || '',
     canMinus: existingCar?.canWires?.canMinus?.photoUrl || '',
+  };
+
+  const renderStarline = (sections) => {
+    if (!Array.isArray(sections) || !sections.length) {
+      return '<div class="muted">Данных StarLine для этой модели пока нет</div>';
+    }
+    return sections.map((sec) => `
+      <div class="wire-row">
+        <strong style="color:var(--primary)">🔗 ${sec.title || 'Подключение'}</strong>
+        ${(sec.points || []).map((pt) => `
+          <div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border)">
+            ${pt.description ? `<div class="muted" style="font-weight:700;margin-bottom:4px">${pt.description}</div>` : ''}
+            ${(pt.wires || []).map((w) => {
+              const grad = showColors ? resolveColorGradient(w.description) : null;
+              return `<div style="display:flex;justify-content:space-between;align-items:center;margin:4px 0"><span><strong>${w.name}:</strong> ${w.description}</span>${grad ? `<span class="color-dot" style="width:34px;height:11px;background:${grad}"></span>` : ''}</div>`;
+            }).join('')}
+          </div>
+        `).join('')}
+      </div>
+    `).join('');
   };
 
   $('modal-body').innerHTML = `
@@ -966,6 +1021,26 @@ function openCarFormModal(existingCar = null) {
 
 function openTrackerFormModal(existing = null) {
   let photoUrls = Array.isArray(existing?.photoUrls) ? [...existing.photoUrls] : [];
+  const renderStarline = (sections) => {
+    if (!Array.isArray(sections) || !sections.length) {
+      return '<div class="muted">Данных StarLine для этой модели пока нет</div>';
+    }
+    return sections.map((sec) => `
+      <div class="wire-row">
+        <strong style="color:var(--primary)">🔗 ${sec.title || 'Подключение'}</strong>
+        ${(sec.points || []).map((pt) => `
+          <div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border)">
+            ${pt.description ? `<div class="muted" style="font-weight:700;margin-bottom:4px">${pt.description}</div>` : ''}
+            ${(pt.wires || []).map((w) => {
+              const grad = showColors ? resolveColorGradient(w.description) : null;
+              return `<div style="display:flex;justify-content:space-between;align-items:center;margin:4px 0"><span><strong>${w.name}:</strong> ${w.description}</span>${grad ? `<span class="color-dot" style="width:34px;height:11px;background:${grad}"></span>` : ''}</div>`;
+            }).join('')}
+          </div>
+        `).join('')}
+      </div>
+    `).join('');
+  };
+
   $('modal-body').innerHTML = `
     <h2 style="margin:0 0 12px">${existing ? 'Редактировать трекер' : 'Добавить трекер'}</h2>
     <form id="tracker-form" style="display:flex;flex-direction:column;gap:12px">
@@ -1142,23 +1217,48 @@ async function renderAdmin() {
       container.appendChild(row);
     });
   } else {
-    const snap = await getDocs(query(collection(db, 'audit_logs'), orderBy('timestamp', 'desc'), limit(40)));
-    let logs = snap.docs.map((d) => d.data()).filter((l) => {
-      const act = normalizeText(l.action);
-      if (adminFilter === 'auth' && !['вход', 'выход', 'устройств', 'пользовател', 'блок', 'парол'].some((k) => act.includes(k))) return false;
-      if (adminFilter === 'changes' && !['модел', 'заяв', 'импорт', 'одобр', 'отклон', 'добав', 'редакт', 'удал'].some((k) => act.includes(k))) return false;
-      if (adminFilter === 'security' && !['скрин', 'копир', 'прав', 'доступ', 'роль', 'парол'].some((k) => act.includes(k))) return false;
-      if (!q) return true;
-      return normalizeText(`${l.actorLogin} ${l.action} ${l.target}`).includes(q);
-    });
-    if (adminSort === 'oldest') logs.reverse();
-    container.innerHTML = '';
-    logs.forEach((l) => {
-      const row = document.createElement('div');
-      row.className = 'admin-item';
-      row.innerHTML = `<div><strong>${l.actorLogin}:</strong> ${l.action} <span class="muted">${l.target || ''}</span></div><span class="muted">${formatDateTime(l.timestampMillis)}</span>`;
-      container.appendChild(row);
-    });
+    let auditCursor = null;
+    let auditHasMore = false;
+    const allAuditDocs = [];
+
+    const renderAuditRows = () => {
+      let logs = allAuditDocs.map((d) => d.data()).filter((l) => {
+        const act = normalizeText(l.action);
+        if (adminFilter === 'auth' && !['вход', 'выход', 'устройств', 'пользовател', 'блок', 'парол'].some((k) => act.includes(k))) return false;
+        if (adminFilter === 'changes' && !['модел', 'заяв', 'импорт', 'одобр', 'отклон', 'добав', 'редакт', 'удал', 'action'].some((k) => act.includes(k))) return false;
+        if (adminFilter === 'security' && !['скрин', 'копир', 'прав', 'доступ', 'роль', 'парол'].some((k) => act.includes(k))) return false;
+        if (!q) return true;
+        return normalizeText(`${l.actorLogin} ${l.action} ${l.target}`).includes(q);
+      });
+      if (adminSort === 'oldest') logs.reverse();
+      container.innerHTML = `<div class="muted" style="margin-bottom:8px">Показано событий: ${logs.length}</div>`;
+      logs.forEach((l) => {
+        const row = document.createElement('div');
+        row.className = 'admin-item';
+        row.innerHTML = `<div><strong>${l.actorLogin}:</strong> ${l.action} <span class="muted">${l.target || ''}</span></div><span class="muted">${formatDateTime(l.timestampMillis)}</span>`;
+        container.appendChild(row);
+      });
+      if (auditHasMore) {
+        const moreBtn = document.createElement('button');
+        moreBtn.className = 'btn-outline small';
+        moreBtn.textContent = 'Загрузить ещё 25';
+        moreBtn.onclick = loadNextAuditPage;
+        container.appendChild(moreBtn);
+      }
+    };
+
+    const loadNextAuditPage = async () => {
+      const qRef = auditCursor
+        ? query(collection(db, 'audit_logs'), orderBy('timestamp', 'desc'), startAfter(auditCursor), limit(25))
+        : query(collection(db, 'audit_logs'), orderBy('timestamp', 'desc'), limit(25));
+      const snap = await getDocs(qRef);
+      allAuditDocs.push(...snap.docs);
+      auditCursor = snap.docs.length ? snap.docs[snap.docs.length - 1] : auditCursor;
+      auditHasMore = snap.docs.length === 25;
+      renderAuditRows();
+    };
+
+    await loadNextAuditPage();
   }
 }
 
@@ -1167,6 +1267,26 @@ function openCreateUserModal() {
     const chars = 'abcdefghjkmnpqrstuvwxyz23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
     return Array.from(crypto.getRandomValues(new Uint8Array(8)), (x) => chars[x % chars.length]).join('');
   };
+  const renderStarline = (sections) => {
+    if (!Array.isArray(sections) || !sections.length) {
+      return '<div class="muted">Данных StarLine для этой модели пока нет</div>';
+    }
+    return sections.map((sec) => `
+      <div class="wire-row">
+        <strong style="color:var(--primary)">🔗 ${sec.title || 'Подключение'}</strong>
+        ${(sec.points || []).map((pt) => `
+          <div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border)">
+            ${pt.description ? `<div class="muted" style="font-weight:700;margin-bottom:4px">${pt.description}</div>` : ''}
+            ${(pt.wires || []).map((w) => {
+              const grad = showColors ? resolveColorGradient(w.description) : null;
+              return `<div style="display:flex;justify-content:space-between;align-items:center;margin:4px 0"><span><strong>${w.name}:</strong> ${w.description}</span>${grad ? `<span class="color-dot" style="width:34px;height:11px;background:${grad}"></span>` : ''}</div>`;
+            }).join('')}
+          </div>
+        `).join('')}
+      </div>
+    `).join('');
+  };
+
   $('modal-body').innerHTML = `
     <h2 style="margin:0 0 14px">Создать пользователя</h2>
     <form id="cu-form" style="display:flex;flex-direction:column;gap:12px">
@@ -1226,7 +1346,27 @@ function openCreateUserModal() {
       'Важно: логин привязывается к 1 устройству при первом входе.',
     ].join('\n');
 
-    $('modal-body').innerHTML = `
+    const renderStarline = (sections) => {
+    if (!Array.isArray(sections) || !sections.length) {
+      return '<div class="muted">Данных StarLine для этой модели пока нет</div>';
+    }
+    return sections.map((sec) => `
+      <div class="wire-row">
+        <strong style="color:var(--primary)">🔗 ${sec.title || 'Подключение'}</strong>
+        ${(sec.points || []).map((pt) => `
+          <div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border)">
+            ${pt.description ? `<div class="muted" style="font-weight:700;margin-bottom:4px">${pt.description}</div>` : ''}
+            ${(pt.wires || []).map((w) => {
+              const grad = showColors ? resolveColorGradient(w.description) : null;
+              return `<div style="display:flex;justify-content:space-between;align-items:center;margin:4px 0"><span><strong>${w.name}:</strong> ${w.description}</span>${grad ? `<span class="color-dot" style="width:34px;height:11px;background:${grad}"></span>` : ''}</div>`;
+            }).join('')}
+          </div>
+        `).join('')}
+      </div>
+    `).join('');
+  };
+
+  $('modal-body').innerHTML = `
       <h2 style="margin:0 0 12px">Данные клиента готовы</h2>
       <pre class="wire-row" style="white-space:pre-wrap">${msg}</pre>
       <button id="copy-cred-btn" class="btn-primary">📋 Скопировать для клиента</button>
@@ -1244,6 +1384,26 @@ function openUserEditorModal(u) {
   let maxDevices = u.maxDevices || 1;
   let expiresAtMillis = u.expiresAtMillis || 0;
   const perms = { ...(u.permissions || {}) };
+
+  const renderStarline = (sections) => {
+    if (!Array.isArray(sections) || !sections.length) {
+      return '<div class="muted">Данных StarLine для этой модели пока нет</div>';
+    }
+    return sections.map((sec) => `
+      <div class="wire-row">
+        <strong style="color:var(--primary)">🔗 ${sec.title || 'Подключение'}</strong>
+        ${(sec.points || []).map((pt) => `
+          <div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border)">
+            ${pt.description ? `<div class="muted" style="font-weight:700;margin-bottom:4px">${pt.description}</div>` : ''}
+            ${(pt.wires || []).map((w) => {
+              const grad = showColors ? resolveColorGradient(w.description) : null;
+              return `<div style="display:flex;justify-content:space-between;align-items:center;margin:4px 0"><span><strong>${w.name}:</strong> ${w.description}</span>${grad ? `<span class="color-dot" style="width:34px;height:11px;background:${grad}"></span>` : ''}</div>`;
+            }).join('')}
+          </div>
+        `).join('')}
+      </div>
+    `).join('');
+  };
 
   $('modal-body').innerHTML = `
     <h2 style="margin:0 0 14px">${u.login}</h2>
@@ -1367,6 +1527,26 @@ $('open-actions-btn').onclick = async () => {
     ['backup-firestore.yml', '💾 Бэкап базы данных'],
     ['android-release.yml', '🤖 Сборка нового APK'],
   ];
+  const renderStarline = (sections) => {
+    if (!Array.isArray(sections) || !sections.length) {
+      return '<div class="muted">Данных StarLine для этой модели пока нет</div>';
+    }
+    return sections.map((sec) => `
+      <div class="wire-row">
+        <strong style="color:var(--primary)">🔗 ${sec.title || 'Подключение'}</strong>
+        ${(sec.points || []).map((pt) => `
+          <div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border)">
+            ${pt.description ? `<div class="muted" style="font-weight:700;margin-bottom:4px">${pt.description}</div>` : ''}
+            ${(pt.wires || []).map((w) => {
+              const grad = showColors ? resolveColorGradient(w.description) : null;
+              return `<div style="display:flex;justify-content:space-between;align-items:center;margin:4px 0"><span><strong>${w.name}:</strong> ${w.description}</span>${grad ? `<span class="color-dot" style="width:34px;height:11px;background:${grad}"></span>` : ''}</div>`;
+            }).join('')}
+          </div>
+        `).join('')}
+      </div>
+    `).join('');
+  };
+
   $('modal-body').innerHTML = `
     <h2 style="margin:0 0 12px">Запуск GitHub Actions</h2>
     <div style="display:flex;gap:8px;margin-bottom:14px">
@@ -1392,6 +1572,7 @@ $('open-actions-btn').onclick = async () => {
       const token = $('gh-token-inp').value.trim() || savedToken;
       if (!token) return alert('Сначала укажите GitHub Token');
       btn.disabled = true;
+      btn.textContent = '⏳ Запуск...';
       const wf = btn.dataset.wf;
       const res = await fetch(`https://api.github.com/repos/f4est/InfoWire/actions/workflows/${wf}/dispatches`, {
         method: 'POST',
@@ -1402,13 +1583,25 @@ $('open-actions-btn').onclick = async () => {
         },
         body: JSON.stringify({ ref: 'main' }),
       });
-      btn.disabled = false;
       if (res.ok) {
-        await logAudit('Запустил GitHub Action', wf);
-        alert(`Поставлен в очередь: ${wf}`);
+        await new Promise((r) => setTimeout(r, 2000));
+        let statusText = 'В очереди (204 OK)';
+        try {
+          const runsRes = await fetch(`https://api.github.com/repos/f4est/InfoWire/actions/workflows/${wf}/runs?per_page=1`, {
+            headers: { Authorization: `Bearer ${token}`, Accept: 'application/vnd.github+json' },
+          });
+          if (runsRes.ok) {
+            const rJson = await runsRes.json();
+            const run = rJson.workflow_runs?.[0];
+            if (run) statusText = `#${run.run_number} • ${run.status}`;
+          }
+        } catch {}
+        await logAudit('Запустил GitHub Action', `${wf} (${statusText})`);
+        btn.textContent = `✅ ${statusText}`;
       } else {
-        alert(`Ошибка (${res.status})`);
+        btn.textContent = `❌ Ошибка (${res.status})`;
       }
+      btn.disabled = false;
     };
   });
   $('detail-modal').classList.remove('hidden');
@@ -1435,6 +1628,26 @@ $('brand-logo-file').onchange = async (e) => {
 };
 
 $('change-own-pass-btn').onclick = () => {
+  const renderStarline = (sections) => {
+    if (!Array.isArray(sections) || !sections.length) {
+      return '<div class="muted">Данных StarLine для этой модели пока нет</div>';
+    }
+    return sections.map((sec) => `
+      <div class="wire-row">
+        <strong style="color:var(--primary)">🔗 ${sec.title || 'Подключение'}</strong>
+        ${(sec.points || []).map((pt) => `
+          <div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border)">
+            ${pt.description ? `<div class="muted" style="font-weight:700;margin-bottom:4px">${pt.description}</div>` : ''}
+            ${(pt.wires || []).map((w) => {
+              const grad = showColors ? resolveColorGradient(w.description) : null;
+              return `<div style="display:flex;justify-content:space-between;align-items:center;margin:4px 0"><span><strong>${w.name}:</strong> ${w.description}</span>${grad ? `<span class="color-dot" style="width:34px;height:11px;background:${grad}"></span>` : ''}</div>`;
+            }).join('')}
+          </div>
+        `).join('')}
+      </div>
+    `).join('');
+  };
+
   $('modal-body').innerHTML = `
     <h2 style="margin:0 0 12px">Сменить пароль</h2>
     <form id="cp-form" style="display:flex;flex-direction:column;gap:12px">

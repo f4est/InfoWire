@@ -64,7 +64,7 @@ test('parseSheetRows performs fill-down on brand and skips empty model rows', ()
   assert.equal(parsed[2].side.raw, 'правый порог');
 });
 
-test('extractStarlineConnections parses CAN-H, CAN-L, and location', () => {
+test('extractStarlineConnections parses CAN-H, CAN-L, and full starlineSections', () => {
   const sample = {
     included: [
       {
@@ -88,5 +88,7 @@ test('extractStarlineConnections parses CAN-H, CAN-L, and location', () => {
   const out = extractStarlineConnections(sample);
   assert.equal(out.canH, 'Пин №25 (розовый)');
   assert.equal(out.canL, 'Пин №26 (синий)');
-  assert.equal(out.side, 'Разъем приборной панели.');
+  assert.equal(out.starlineSections.length, 1);
+  assert.equal(out.starlineSections[0].title, 'CAN-A');
+  assert.equal(out.starlineSections[0].points[0].description, 'Разъем приборной панели.');
 });

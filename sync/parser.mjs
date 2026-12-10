@@ -194,40 +194,53 @@ export function extractStarlineConnections(detailJson) {
 
   let canH = '';
   let canL = '';
-  const sideNotes = [];
+  const starlineSections = [];
 
   for (const iface of interfaces) {
+    const ifaceName = (iface.attributes?.name || '').trim();
     const points = Array.isArray(iface.attributes?.connection_points)
       ? iface.attributes.connection_points
       : [];
 
+    const parsedPoints = [];
     for (const pt of points) {
       const desc = (pt.description || '').trim();
       const wires = Array.isArray(pt.wires) ? pt.wires : [];
+      const parsedWires = [];
 
       for (const w of wires) {
-        const wName = normalizeText(w.name || '');
+        const wRawName = (w.name || '').trim();
+        const wName = normalizeText(wRawName);
         const wDesc = (w.description || '').trim();
         if (!wDesc) continue;
 
         if (!canH && (wName.includes('can-h') || wName === 'can h')) {
           canH = wDesc;
-          if (desc && !sideNotes.includes(desc)) sideNotes.push(desc);
         } else if (!canL && (wName.includes('can-l') || wName === 'can l')) {
           canL = wDesc;
-          if (desc && !sideNotes.includes(desc)) sideNotes.push(desc);
         }
+        parsedWires.push({ name: wRawName, description: wDesc });
       }
 
-      if (desc && !sideNotes.includes(desc) && wires.length > 0) {
-        sideNotes.push(desc);
+      if (desc || parsedWires.length > 0) {
+        parsedPoints.push({
+          description: desc,
+          wires: parsedWires,
+        });
       }
+    }
+
+    if (parsedPoints.length > 0) {
+      starlineSections.push({
+        title: ifaceName || 'Подключение',
+        points: parsedPoints,
+      });
     }
   }
 
   return {
     canH,
     canL,
-    side: sideNotes[0] || '',
+    starlineSections,
   };
 }

@@ -37,7 +37,7 @@ class _ModelDetailScreenState extends State<ModelDetailScreen> {
   }
 
   void _switchWireTab(int nextIndex) {
-    if (nextIndex == _wireTabIndex || nextIndex < 0 || nextIndex > 1) return;
+    if (nextIndex == _wireTabIndex || nextIndex < 0 || nextIndex > 2) return;
     setState(() => _wireTabIndex = nextIndex);
   }
 
@@ -326,10 +326,11 @@ class _ModelDetailScreenState extends State<ModelDetailScreen> {
                           const SizedBox(height: 14),
                         ],
 
-                        // Swipeable wires block (Main <-> CAN)
+                        // Swipeable wires block (Main <-> CAN <-> StarLine)
                         _WireCategorySwitcher(
                           selectedIndex: _wireTabIndex,
                           hasCanData: current.hasCanData,
+                          hasStarlineData: current.hasStarlineData,
                           onChanged: _switchWireTab,
                         ),
                         const SizedBox(height: 10),
@@ -337,93 +338,78 @@ class _ModelDetailScreenState extends State<ModelDetailScreen> {
                           behavior: HitTestBehavior.opaque,
                           onHorizontalDragEnd: (details) {
                             final vx = details.primaryVelocity ?? 0;
-                            if (vx < -180 && _wireTabIndex == 0) {
-                              _switchWireTab(1);
-                            } else if (vx > 180 && _wireTabIndex == 1) {
-                              _switchWireTab(0);
+                            if (vx < -180 && _wireTabIndex < 2) {
+                              _switchWireTab(_wireTabIndex + 1);
+                            } else if (vx > 180 && _wireTabIndex > 0) {
+                              _switchWireTab(_wireTabIndex - 1);
                             }
                           },
                           child: AnimatedSwitcher(
-                            duration: const Duration(milliseconds: 240),
-                            switchInCurve: Curves.easeOutCubic,
-                            switchOutCurve: Curves.easeInCubic,
-                            transitionBuilder: (child, animation) {
-                              final isEnteringCan =
-                                  child.key == const ValueKey<int>(1);
-                              final beginOffset = (_wireTabIndex == 1)
-                                  ? (isEnteringCan
-                                      ? const Offset(0.14, 0)
-                                      : const Offset(-0.14, 0))
-                                  : (!isEnteringCan
-                                      ? const Offset(-0.14, 0)
-                                      : const Offset(0.14, 0));
-                              return FadeTransition(
-                                opacity: animation,
-                                child: SlideTransition(
-                                  position: Tween<Offset>(
-                                    begin: beginOffset,
-                                    end: Offset.zero,
-                                  ).animate(animation),
-                                  child: child,
+                            duration: const Duration(milliseconds: 220),
+                            child: switch (_wireTabIndex) {
+                              0 => Column(
+                                  key: const ValueKey<int>(0),
+                                  children: _buildWireCards(context, [
+                                    (
+                                      title: 'Провод стартера',
+                                      icon: Icons.bolt_outlined,
+                                      field: current.starter,
+                                    ),
+                                    (
+                                      title: 'Провод бензонасоса',
+                                      icon: Icons.local_gas_station_outlined,
+                                      field: current.fuelPump,
+                                    ),
+                                    (
+                                      title: 'Провод зажигания',
+                                      icon: Icons.key_outlined,
+                                      field: current.ignition,
+                                    ),
+                                    (
+                                      title: 'Провод плюс (+)',
+                                      icon: Icons.add_circle_outline,
+                                      field: current.plus,
+                                    ),
+                                    (
+                                      title: 'Провод минус (-)',
+                                      icon: Icons.remove_circle_outline,
+                                      field: current.minus,
+                                    ),
+                                  ]),
                                 ),
-                              );
-                            },
-                            child: _wireTabIndex == 0
-                                ? Column(
-                                    key: const ValueKey<int>(0),
-                                    children: _buildWireCards(context, [
-                                      (
-                                        title: 'Провод стартера',
-                                        icon: Icons.bolt_outlined,
-                                        field: current.starter,
-                                      ),
-                                      (
-                                        title: 'Провод бензонасоса',
-                                        icon: Icons.local_gas_station_outlined,
-                                        field: current.fuelPump,
-                                      ),
-                                      (
-                                        title: 'Провод зажигания',
-                                        icon: Icons.key_outlined,
-                                        field: current.ignition,
-                                      ),
-                                      (
-                                        title: 'Провод плюс (+)',
-                                        icon: Icons.add_circle_outline,
-                                        field: current.plus,
-                                      ),
-                                      (
-                                        title: 'Провод минус (-)',
-                                        icon: Icons.remove_circle_outline,
-                                        field: current.minus,
-                                      ),
-                                    ]),
-                                  )
-                                : Column(
-                                    key: const ValueKey<int>(1),
-                                    children: _buildWireCards(context, [
-                                      (
-                                        title: 'CAN-H',
-                                        icon: Icons.hub_outlined,
-                                        field: current.canH,
-                                      ),
-                                      (
-                                        title: 'CAN-L',
-                                        icon: Icons.account_tree_outlined,
-                                        field: current.canL,
-                                      ),
-                                      (
-                                        title: 'CAN Плюс (+)',
-                                        icon: Icons.add_circle_outline,
-                                        field: current.canPlus,
-                                      ),
-                                      (
-                                        title: 'CAN Минус (-)',
-                                        icon: Icons.remove_circle_outline,
-                                        field: current.canMinus,
-                                      ),
-                                    ]),
+                              1 => Column(
+                                  key: const ValueKey<int>(1),
+                                  children: _buildWireCards(context, [
+                                    (
+                                      title: 'CAN-H',
+                                      icon: Icons.hub_outlined,
+                                      field: current.canH,
+                                    ),
+                                    (
+                                      title: 'CAN-L',
+                                      icon: Icons.account_tree_outlined,
+                                      field: current.canL,
+                                    ),
+                                    (
+                                      title: 'CAN Плюс (+)',
+                                      icon: Icons.add_circle_outline,
+                                      field: current.canPlus,
+                                    ),
+                                    (
+                                      title: 'CAN Минус (-)',
+                                      icon: Icons.remove_circle_outline,
+                                      field: current.canMinus,
+                                    ),
+                                  ]),
+                                ),
+                              _ => Column(
+                                  key: const ValueKey<int>(2),
+                                  children: _buildStarlineCards(
+                                    context,
+                                    current.starlineSections,
                                   ),
+                                ),
+                            },
                           ),
                         ),
                         if (current.notes.trim().isNotEmpty) ...[
@@ -482,6 +468,105 @@ class _ModelDetailScreenState extends State<ModelDetailScreen> {
       SnackBar(content: Text(err ?? 'Модель удалена')),
     );
     Navigator.pop(context);
+  }
+
+  List<Widget> _buildStarlineCards(
+    BuildContext context,
+    List<Map<String, dynamic>> sections,
+  ) {
+    if (sections.isEmpty) {
+      return const [
+        Padding(
+          padding: EdgeInsets.symmetric(vertical: 20),
+          child: Center(
+            child: Text(
+              'Данных StarLine для этой модели пока нет',
+              style: TextStyle(color: Colors.grey),
+            ),
+          ),
+        ),
+      ];
+    }
+
+    final colors = Theme.of(context).colorScheme;
+    final showColors = widget.appState.showWireColors;
+
+    return sections.map((sec) {
+      final title = (sec['title'] ?? 'Подключение').toString();
+      final rawPoints = (sec['points'] is List) ? sec['points'] as List : [];
+      return Card(
+        margin: const EdgeInsets.only(bottom: 10),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(Icons.hub_outlined, size: 18, color: colors.primary),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      title,
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w800,
+                          ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              for (final pt in rawPoints) ...[
+                if (pt is Map) ...[
+                  if ((pt['description'] ?? '').toString().trim().isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: Text(
+                        pt['description'].toString(),
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              fontWeight: FontWeight.w600,
+                              color: colors.primary,
+                            ),
+                      ),
+                    ),
+                  if (pt['wires'] is List)
+                    for (final w in pt['wires'] as List)
+                      if (w is Map)
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 6),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  '${w['name'] ?? ''}: ${w['description'] ?? ''}',
+                                  style: const TextStyle(fontSize: 13.5),
+                                ),
+                              ),
+                              if (showColors &&
+                                  parseWireColorSpec(
+                                        (w['description'] ?? '').toString(),
+                                      ) !=
+                                      null) ...[
+                                const SizedBox(width: 8),
+                                WireColorCapsule(
+                                  spec: parseWireColorSpec(
+                                    (w['description'] ?? '').toString(),
+                                  )!,
+                                  width: 34,
+                                  height: 12,
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                  const Divider(height: 14),
+                ],
+              ],
+            ],
+          ),
+        ),
+      );
+    }).toList();
   }
 
   List<Widget> _buildWireCards(
@@ -554,11 +639,13 @@ class _ModelDetailScreenState extends State<ModelDetailScreen> {
 class _WireCategorySwitcher extends StatelessWidget {
   final int selectedIndex;
   final bool hasCanData;
+  final bool hasStarlineData;
   final ValueChanged<int> onChanged;
 
   const _WireCategorySwitcher({
     required this.selectedIndex,
     required this.hasCanData,
+    required this.hasStarlineData,
     required this.onChanged,
   });
 
@@ -576,7 +663,7 @@ class _WireCategorySwitcher extends StatelessWidget {
         children: [
           Expanded(
             child: _SwitcherPill(
-              label: 'Основные провода',
+              label: 'Основные',
               icon: Icons.cable_outlined,
               selected: selectedIndex == 0,
               onTap: () => onChanged(0),
@@ -585,11 +672,21 @@ class _WireCategorySwitcher extends StatelessWidget {
           const SizedBox(width: 4),
           Expanded(
             child: _SwitcherPill(
-              label: 'Подключение CAN',
+              label: 'CAN',
               icon: Icons.memory_outlined,
               selected: selectedIndex == 1,
               showDot: hasCanData,
               onTap: () => onChanged(1),
+            ),
+          ),
+          const SizedBox(width: 4),
+          Expanded(
+            child: _SwitcherPill(
+              label: 'StarLine',
+              icon: Icons.hub_outlined,
+              selected: selectedIndex == 2,
+              showDot: hasStarlineData,
+              onTap: () => onChanged(2),
             ),
           ),
         ],

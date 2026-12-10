@@ -704,19 +704,39 @@ class AuthService {
     } catch (_) {}
   }
 
-  Future<List<AuditLogEntry>> fetchAuditLogs({int limit = 25}) async {
+  Future<({
+    List<AuditLogEntry> items,
+    DocumentSnapshot<Map<String, dynamic>>? lastDoc,
+    bool hasMore,
+  })> fetchAuditLogsPage({
+    int limit = 25,
+    DocumentSnapshot<Map<String, dynamic>>? startAfterDoc,
+  }) async {
     try {
-      final snap = await FirebaseFirestore.instance
+      var q = FirebaseFirestore.instance
           .collection(_auditCollection)
           .orderBy('timestamp', descending: true)
-          .limit(limit)
-          .get();
-      return snap.docs
+          .limit(limit);
+      if (startAfterDoc != null) {
+        q = q.startAfterDocument(startAfterDoc);
+      }
+      final snap = await q.get();
+      final items = snap.docs
           .map((d) => AuditLogEntry.fromMap(d.id, d.data()))
           .toList();
+      return (
+        items: items,
+        lastDoc: snap.docs.isNotEmpty ? snap.docs.last : null,
+        hasMore: snap.docs.length == limit,
+      );
     } catch (_) {
-      return [];
+      return (items: <AuditLogEntry>[], lastDoc: null, hasMore: false);
     }
+  }
+
+  Future<List<AuditLogEntry>> fetchAuditLogs({int limit = 25}) async {
+    final page = await fetchAuditLogsPage(limit: limit);
+    return page.items;
   }
 
   Future<String> getGithubActionsToken() async {
@@ -744,9 +764,45 @@ class AuthService {
     );
   }
 
-  Future<void> triggerGithubWorkflow({
+  Future<({int runNumber, String status, String conclusion})?>
+      fetchWorkflowLatestRun(String workflowFile) async {
+    final token = await getGithubActionsToken();
+    if (token.isEmpty) return null;
+    try {
+      final uri = Uri.parse(
+        'https://api.github.com/repos/f4est/InfoWire/actions/workflows/$workflowFile/runs?per_page=1',
+      );
+      final res = await http
+          .get(
+            uri,
+            headers: {
+              'Authorization': 'Bearer $token',
+              'Accept': 'application/vnd.github+json',
+              'User-Agent': 'InfoWire-Admin',
+            },
+          )
+          .timeout(const Duration(seconds: 8));
+      if (res.statusCode < 200 || res.statusCode >= 300) return null;
+      final data = jsonDecode(res.body) as Map<String, dynamic>;
+      final runs = data['workflow_runs'];
+      if (runs is List && runs.isNotEmpty && runs.first is Map) {
+        final r = runs.first as Map;
+        return (
+          runNumber: (r['run_number'] is num)
+              ? (r['run_number'] as num).toInt()
+              : 0,
+          status: (r['status'] ?? '').toString(),
+          conclusion: (r['conclusion'] ?? '').toString(),
+        );
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<String> triggerGithubWorkflow({
     required String workflowFile,
     required String actorLogin,
+    String? workflowTitle,
   }) async {
     final token = await getGithubActionsToken();
     if (token.isEmpty) {
@@ -771,10 +827,18 @@ class AuthService {
     if (res.statusCode < 200 || res.statusCode >= 300) {
       throw Exception('Ошибка GitHub (${res.statusCode}): ${res.body}');
     }
+
+    await Future<void>.delayed(const Duration(seconds: 2));
+    final latest = await fetchWorkflowLatestRun(workflowFile);
+    final statusLabel = latest != null && latest.runNumber > 0
+        ? '#${latest.runNumber} • ${latest.status}'
+        : 'в очереди (204 OK)';
+
     await logAudit(
       actorLogin: actorLogin,
       action: 'Запустил GitHub Action',
-      target: workflowFile,
+      target: '${workflowTitle ?? workflowFile} ($statusLabel)',
     );
+    return statusLabel;
   }
 }
