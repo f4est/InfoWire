@@ -6,6 +6,7 @@ import {
   buildDocKeyAndId,
   parseFieldWithRaw,
   parseSheetRows,
+  extractStarlineConnections,
 } from './parser.mjs';
 
 test('normalizeText handles ё, dashes, spaces, and case', () => {
@@ -61,4 +62,31 @@ test('parseSheetRows performs fill-down on brand and skips empty model rows', ()
   assert.equal(parsed[1].year, 'от 2019-');
   assert.equal(parsed[2].brand, 'Hyundai');
   assert.equal(parsed[2].side.raw, 'правый порог');
+});
+
+test('extractStarlineConnections parses CAN-H, CAN-L, and location', () => {
+  const sample = {
+    included: [
+      {
+        type: 'car_interfaces',
+        attributes: {
+          name: 'CAN-A',
+          connection_points: [
+            {
+              description: 'Разъем приборной панели.',
+              wires: [
+                { name: 'CAN-H', description: 'Пин №25 (розовый)' },
+                { name: 'CAN-L', description: 'Пин №26 (синий)' },
+              ],
+            },
+          ],
+        },
+      },
+    ],
+  };
+
+  const out = extractStarlineConnections(sample);
+  assert.equal(out.canH, 'Пин №25 (розовый)');
+  assert.equal(out.canL, 'Пин №26 (синий)');
+  assert.equal(out.side, 'Разъем приборной панели.');
 });

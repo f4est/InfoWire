@@ -187,3 +187,52 @@ export function parseSheetRows(rows) {
 
   return records;
 }
+
+export function extractStarlineConnections(detailJson) {
+  const included = Array.isArray(detailJson?.included) ? detailJson.included : [];
+  const interfaces = included.filter((i) => i.type === 'car_interfaces');
+
+  let canH = '';
+  let canL = '';
+  const sideNotes = [];
+  const extraLines = [];
+
+  for (const iface of interfaces) {
+    const ifaceName = iface.attributes?.name || '';
+    const points = Array.isArray(iface.attributes?.connection_points)
+      ? iface.attributes.connection_points
+      : [];
+
+    for (const pt of points) {
+      const desc = (pt.description || '').trim();
+      const wires = Array.isArray(pt.wires) ? pt.wires : [];
+
+      for (const w of wires) {
+        const wName = normalizeText(w.name || '');
+        const wDesc = (w.description || '').trim();
+        if (!wDesc) continue;
+
+        if (!canH && (wName.includes('can-h') || wName === 'can h')) {
+          canH = wDesc;
+          if (desc && !sideNotes.includes(desc)) sideNotes.push(desc);
+        } else if (!canL && (wName.includes('can-l') || wName === 'can l')) {
+          canL = wDesc;
+          if (desc && !sideNotes.includes(desc)) sideNotes.push(desc);
+        } else if (wName && wDesc) {
+          extraLines.push(`${ifaceName} (${w.name}): ${wDesc}`);
+        }
+      }
+
+      if (desc && !sideNotes.includes(desc) && wires.length > 0) {
+        sideNotes.push(desc);
+      }
+    }
+  }
+
+  return {
+    canH,
+    canL,
+    side: sideNotes[0] || '',
+    notes: extraLines.slice(0, 6).join('\n'),
+  };
+}

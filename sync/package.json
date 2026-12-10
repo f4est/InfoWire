@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "sync": "node import_sheets.mjs",
+    "sync-starline": "node import_starline.mjs",
     "compress-cloudinary": "node compress_cloudinary.mjs",
     "test": "node --test parser.test.mjs"
   },

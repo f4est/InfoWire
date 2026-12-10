@@ -1,0 +1,58 @@
+name: Sync StarLine CAN Database to Firestore
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync-starline:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Checkout or initialize media branch
+        shell: bash
+        run: |
+          if git ls-remote --exit-code --heads origin media >/dev/null 2>&1; then
+            git clone --depth=1 --branch media "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" media_repo
+          else
+            mkdir -p media_repo
+            cd media_repo
+            git init -b media
+            git remote add origin "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git"
+          fi
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Install sync dependencies
+        working-directory: sync
+        run: npm install --no-audit --no-fund
+
+      - name: Run StarLine import
+        working-directory: sync
+        env:
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+          MEDIA_OUTPUT_DIR: ${{ github.workspace }}/media_repo
+          MEDIA_CDN_BASE: https://cdn.jsdelivr.net/gh/${{ github.repository }}@media
+        run: npm run sync-starline
+
+      - name: Push compressed StarLine car photos to media branch
+        shell: bash
+        working-directory: media_repo
+        run: |
+          if [ -n "$(git status --porcelain)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -A
+            git commit -m "Update compressed WebP StarLine car photos"
+            git push -u origin media
+          else
+            echo "No new StarLine media files to push."
+          fi
