@@ -494,6 +494,10 @@ class _ModelDetailScreenState extends State<ModelDetailScreen> {
                                                   '${current.displayTitle} — CAN',
                                             ),
                                           ),
+                                        if (canPhotos.locations.isNotEmpty)
+                                          _CanLocationsCard(
+                                            locations: canPhotos.locations,
+                                          ),
                                         ..._buildWireCards(context, [
                                           (
                                             title: 'CAN-H',
@@ -607,6 +611,8 @@ class _ModelDetailScreenState extends State<ModelDetailScreen> {
     String canPlusPhoto,
     String canMinusPhoto,
     List<String> allPhotos,
+    List<({String label, String description, String commentary, String wiresSummary})>
+        locations,
   }) _extractCanTabPhotos(CarModel car) {
     final sections = car.starlineSections;
     if (sections.isEmpty) {
@@ -617,6 +623,7 @@ class _ModelDetailScreenState extends State<ModelDetailScreen> {
         canPlusPhoto: '',
         canMinusPhoto: '',
         allPhotos: const [],
+        locations: const [],
       );
     }
     final ordered = [
@@ -639,12 +646,72 @@ class _ModelDetailScreenState extends State<ModelDetailScreen> {
     String canPlusPhoto = '';
     String canMinusPhoto = '';
     List<String> allPhotos = const [];
+    final locations = <({
+      String label,
+      String description,
+      String commentary,
+      String wiresSummary,
+    })>[];
+
+    final canHRawLower = car.canH.raw.trim().toLowerCase();
 
     for (final sec in ordered) {
-      final secTitle = (sec['title'] ?? '').toString().toLowerCase();
+      final secTitleRaw = (sec['title'] ?? '').toString().trim();
+      final secTitle = secTitleRaw.toLowerCase();
       final pts = sec['points'];
       if (pts is! List) continue;
-      for (final pt in pts) {
+
+      final isCanSection = secTitle.contains('can');
+      if (isCanSection && locations.isEmpty) {
+        for (int pIdx = 0; pIdx < pts.length; pIdx++) {
+          final pt = pts[pIdx];
+          if (pt is! Map) continue;
+          final desc = (pt['description'] ?? '').toString().trim();
+          final comm = (pt['commentary'] ?? '').toString().trim();
+          final wiresList = pt['wires'] is List
+              ? (pt['wires'] as List)
+                  .whereType<Map>()
+                  .map((w) => '${w['name'] ?? ''}: ${w['description'] ?? ''}'.trim())
+                  .where((s) => s.length > 1)
+                  .toList()
+              : <String>[];
+          if (desc.isNotEmpty || comm.isNotEmpty || wiresList.isNotEmpty) {
+            locations.add((
+              label: pts.length > 1
+                  ? '$secTitleRaw • Вариант ${pIdx + 1}'
+                  : secTitleRaw,
+              description: desc,
+              commentary: comm,
+              wiresSummary: wiresList.join(' • '),
+            ));
+          }
+        }
+      }
+
+      // If current.canH matches a specific variant, prioritize that point for photos
+      final sortedPts = List.of(pts);
+      if (canHRawLower.isNotEmpty && sortedPts.length > 1) {
+        sortedPts.sort((a, b) {
+          bool matches(dynamic pt) {
+            if (pt is! Map || pt['wires'] is! List) return false;
+            return (pt['wires'] as List).any(
+              (w) =>
+                  w is Map &&
+                  (w['description'] ?? '')
+                      .toString()
+                      .trim()
+                      .toLowerCase() ==
+                      canHRawLower,
+            );
+          }
+
+          final mA = matches(a) ? 0 : 1;
+          final mB = matches(b) ? 0 : 1;
+          return mA.compareTo(mB);
+        });
+      }
+
+      for (final pt in sortedPts) {
         if (pt is! Map) continue;
         final rawPhotos = pt['photos'];
         final urls = rawPhotos is List
@@ -655,7 +722,7 @@ class _ModelDetailScreenState extends State<ModelDetailScreen> {
             : <String>[];
         if (urls.isEmpty) continue;
 
-        if (mainPhoto.isEmpty && secTitle.contains('can')) {
+        if (mainPhoto.isEmpty && isCanSection) {
           mainPhoto = urls.first;
           allPhotos = urls;
         }
@@ -703,6 +770,7 @@ class _ModelDetailScreenState extends State<ModelDetailScreen> {
       canPlusPhoto: canPlusPhoto,
       canMinusPhoto: canMinusPhoto,
       allPhotos: allPhotos,
+      locations: locations,
     );
   }
 
@@ -752,23 +820,49 @@ class _ModelDetailScreenState extends State<ModelDetailScreen> {
                 ],
               ),
               const SizedBox(height: 10),
-              for (final pt in rawPoints) ...[
-                if (pt is Map) ...[
-                  if ((pt['description'] ?? '').toString().trim().isNotEmpty)
+              for (int ptIdx = 0; ptIdx < rawPoints.length; ptIdx++) ...[
+                if (rawPoints[ptIdx] is Map) ...[
+                  if (ptIdx > 0) const Divider(height: 18),
+                  if (rawPoints.length > 1)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 5),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 2,
+                        ),
+                        decoration: BoxDecoration(
+                          color: colors.primaryContainer,
+                          borderRadius: BorderRadius.circular(6),
+                        ),
+                        child: Text(
+                          'Вариант ${ptIdx + 1}',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            color: colors.onPrimaryContainer,
+                          ),
+                        ),
+                      ),
+                    ),
+                  if ((rawPoints[ptIdx]['description'] ?? '')
+                      .toString()
+                      .trim()
+                      .isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 4),
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Icon(
-                            Icons.cable_outlined,
+                            Icons.place_outlined,
                             size: 16,
                             color: colors.primary,
                           ),
                           const SizedBox(width: 6),
                           Expanded(
                             child: Text(
-                              pt['description'].toString(),
+                              'Где: ${rawPoints[ptIdx]['description']}',
                               style: Theme.of(context)
                                   .textTheme
                                   .bodySmall
@@ -781,18 +875,21 @@ class _ModelDetailScreenState extends State<ModelDetailScreen> {
                         ],
                       ),
                     ),
-                  if ((pt['commentary'] ?? '').toString().trim().isNotEmpty)
+                  if ((rawPoints[ptIdx]['commentary'] ?? '')
+                      .toString()
+                      .trim()
+                      .isNotEmpty)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 6),
                       child: Text(
-                        pt['commentary'].toString(),
+                        'Как / примечание: ${rawPoints[ptIdx]['commentary']}',
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
                               color: colors.onSurfaceVariant,
                             ),
                       ),
                     ),
-                  if (pt['wires'] is List)
-                    for (final w in pt['wires'] as List)
+                  if (rawPoints[ptIdx]['wires'] is List)
+                    for (final w in rawPoints[ptIdx]['wires'] as List)
                       if (w is Map) ...[
                         Builder(
                           builder: (_) {
@@ -845,17 +942,17 @@ class _ModelDetailScreenState extends State<ModelDetailScreen> {
                           },
                         ),
                       ],
-                  if (pt['photos'] is List &&
-                      (pt['photos'] as List).isNotEmpty) ...[
+                  if (rawPoints[ptIdx]['photos'] is List &&
+                      (rawPoints[ptIdx]['photos'] as List).isNotEmpty) ...[
                     const SizedBox(height: 6),
                     SizedBox(
                       height: 120,
                       child: ListView.separated(
                         scrollDirection: Axis.horizontal,
-                        itemCount: (pt['photos'] as List).length,
+                        itemCount: (rawPoints[ptIdx]['photos'] as List).length,
                         separatorBuilder: (_, _) => const SizedBox(width: 8),
                         itemBuilder: (_, pIdx) {
-                          final urls = (pt['photos'] as List)
+                          final urls = (rawPoints[ptIdx]['photos'] as List)
                               .map((e) => e.toString())
                               .where((e) => e.isNotEmpty)
                               .toList();
@@ -1497,6 +1594,107 @@ class _CanMainPhotoCard extends StatelessWidget {
                 ),
               ),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CanLocationsCard extends StatelessWidget {
+  final List<
+      ({
+        String label,
+        String description,
+        String commentary,
+        String wiresSummary,
+      })> locations;
+
+  const _CanLocationsCard({required this.locations});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: isDark
+              ? Colors.white.withValues(alpha: 0.06)
+              : colors.outlineVariant.withValues(alpha: 0.3),
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(Icons.place_outlined, size: 17, color: colors.primary),
+                const SizedBox(width: 6),
+                Text(
+                  'Где подключаться (CAN)',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: colors.primary,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            for (int i = 0; i < locations.length; i++) ...[
+              if (i > 0) const Divider(height: 14),
+              if (locations[i].label.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 3),
+                  child: Text(
+                    locations[i].label,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              if (locations[i].description.isNotEmpty)
+                Text(
+                  'Где: ${locations[i].description}',
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                    color: colors.onSurface,
+                  ),
+                ),
+              if (locations[i].commentary.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Text(
+                    'Как / примечание: ${locations[i].commentary}',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              if (locations[i].wiresSummary.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 3),
+                  child: Text(
+                    locations[i].wiresSummary,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w500,
+                      color: colors.primary,
+                    ),
+                  ),
+                ),
+            ],
           ],
         ),
       ),

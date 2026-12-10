@@ -785,10 +785,11 @@ function openCarModal(car) {
     return sections.map((sec) => `
       <div class="wire-row">
         <strong style="color:var(--primary)">🔗 ${sec.title || 'Подключение'}</strong>
-        ${(sec.points || []).map((pt) => `
+        ${(sec.points || []).map((pt, idx) => `
           <div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border)">
-            ${pt.description ? `<div style="font-weight:700;color:var(--primary);margin-bottom:4px">📍 ${pt.description}</div>` : ''}
-            ${pt.commentary ? `<div class="muted" style="margin-bottom:6px">${pt.commentary}</div>` : ''}
+            ${(sec.points || []).length > 1 ? `<span class="badge" style="margin-bottom:4px;display:inline-block">Вариант ${idx + 1}</span>` : ''}
+            ${pt.description ? `<div style="font-weight:700;color:var(--primary);margin-bottom:4px">📍 Где: ${pt.description}</div>` : ''}
+            ${pt.commentary ? `<div class="muted" style="margin-bottom:6px">Как / примечание: ${pt.commentary}</div>` : ''}
             ${(pt.wires || []).map((w) => {
               const grad = showColors ? (resolveColorGradient(w.description) || (w.primaryColor ? (w.secondaryColor && w.secondaryColor !== w.primaryColor ? `linear-gradient(90deg, ${w.primaryColor} 65%, ${w.secondaryColor} 65%)` : w.primaryColor) : null)) : null;
               return `<div style="display:flex;justify-content:space-between;align-items:center;margin:4px 0"><span><strong>${w.name}:</strong> ${w.description}</span>${grad ? `<span class="color-dot" style="width:40px;height:13px;background:${grad}"></span>` : ''}</div>`;
@@ -885,10 +886,11 @@ function openCarFormModal(existingCar = null) {
     return sections.map((sec) => `
       <div class="wire-row">
         <strong style="color:var(--primary)">🔗 ${sec.title || 'Подключение'}</strong>
-        ${(sec.points || []).map((pt) => `
+        ${(sec.points || []).map((pt, idx) => `
           <div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border)">
-            ${pt.description ? `<div style="font-weight:700;color:var(--primary);margin-bottom:4px">📍 ${pt.description}</div>` : ''}
-            ${pt.commentary ? `<div class="muted" style="margin-bottom:6px">${pt.commentary}</div>` : ''}
+            ${(sec.points || []).length > 1 ? `<span class="badge" style="margin-bottom:4px;display:inline-block">Вариант ${idx + 1}</span>` : ''}
+            ${pt.description ? `<div style="font-weight:700;color:var(--primary);margin-bottom:4px">📍 Где: ${pt.description}</div>` : ''}
+            ${pt.commentary ? `<div class="muted" style="margin-bottom:6px">Как / примечание: ${pt.commentary}</div>` : ''}
             ${(pt.wires || []).map((w) => {
               const grad = showColors ? (resolveColorGradient(w.description) || (w.primaryColor ? (w.secondaryColor && w.secondaryColor !== w.primaryColor ? `linear-gradient(90deg, ${w.primaryColor} 65%, ${w.secondaryColor} 65%)` : w.primaryColor) : null)) : null;
               return `<div style="display:flex;justify-content:space-between;align-items:center;margin:4px 0"><span><strong>${w.name}:</strong> ${w.description}</span>${grad ? `<span class="color-dot" style="width:40px;height:13px;background:${grad}"></span>` : ''}</div>`;
@@ -1088,10 +1090,11 @@ function openTrackerFormModal(existing = null) {
     return sections.map((sec) => `
       <div class="wire-row">
         <strong style="color:var(--primary)">🔗 ${sec.title || 'Подключение'}</strong>
-        ${(sec.points || []).map((pt) => `
+        ${(sec.points || []).map((pt, idx) => `
           <div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border)">
-            ${pt.description ? `<div style="font-weight:700;color:var(--primary);margin-bottom:4px">📍 ${pt.description}</div>` : ''}
-            ${pt.commentary ? `<div class="muted" style="margin-bottom:6px">${pt.commentary}</div>` : ''}
+            ${(sec.points || []).length > 1 ? `<span class="badge" style="margin-bottom:4px;display:inline-block">Вариант ${idx + 1}</span>` : ''}
+            ${pt.description ? `<div style="font-weight:700;color:var(--primary);margin-bottom:4px">📍 Где: ${pt.description}</div>` : ''}
+            ${pt.commentary ? `<div class="muted" style="margin-bottom:6px">Как / примечание: ${pt.commentary}</div>` : ''}
             ${(pt.wires || []).map((w) => {
               const grad = showColors ? (resolveColorGradient(w.description) || (w.primaryColor ? (w.secondaryColor && w.secondaryColor !== w.primaryColor ? `linear-gradient(90deg, ${w.primaryColor} 65%, ${w.secondaryColor} 65%)` : w.primaryColor) : null)) : null;
               return `<div style="display:flex;justify-content:space-between;align-items:center;margin:4px 0"><span><strong>${w.name}:</strong> ${w.description}</span>${grad ? `<span class="color-dot" style="width:40px;height:13px;background:${grad}"></span>` : ''}</div>`;
@@ -1336,10 +1339,11 @@ function openCreateUserModal() {
     return sections.map((sec) => `
       <div class="wire-row">
         <strong style="color:var(--primary)">🔗 ${sec.title || 'Подключение'}</strong>
-        ${(sec.points || []).map((pt) => `
+        ${(sec.points || []).map((pt, idx) => `
           <div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border)">
-            ${pt.description ? `<div style="font-weight:700;color:var(--primary);margin-bottom:4px">📍 ${pt.description}</div>` : ''}
-            ${pt.commentary ? `<div class="muted" style="margin-bottom:6px">${pt.commentary}</div>` : ''}
+            ${(sec.points || []).length > 1 ? `<span class="badge" style="margin-bottom:4px;display:inline-block">Вариант ${idx + 1}</span>` : ''}
+            ${pt.description ? `<div style="font-weight:700;color:var(--primary);margin-bottom:4px">📍 Где: ${pt.description}</div>` : ''}
+            ${pt.commentary ? `<div class="muted" style="margin-bottom:6px">Как / примечание: ${pt.commentary}</div>` : ''}
             ${(pt.wires || []).map((w) => {
               const grad = showColors ? (resolveColorGradient(w.description) || (w.primaryColor ? (w.secondaryColor && w.secondaryColor !== w.primaryColor ? `linear-gradient(90deg, ${w.primaryColor} 65%, ${w.secondaryColor} 65%)` : w.primaryColor) : null)) : null;
               return `<div style="display:flex;justify-content:space-between;align-items:center;margin:4px 0"><span><strong>${w.name}:</strong> ${w.description}</span>${grad ? `<span class="color-dot" style="width:40px;height:13px;background:${grad}"></span>` : ''}</div>`;
@@ -1417,10 +1421,11 @@ function openCreateUserModal() {
     return sections.map((sec) => `
       <div class="wire-row">
         <strong style="color:var(--primary)">🔗 ${sec.title || 'Подключение'}</strong>
-        ${(sec.points || []).map((pt) => `
+        ${(sec.points || []).map((pt, idx) => `
           <div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border)">
-            ${pt.description ? `<div style="font-weight:700;color:var(--primary);margin-bottom:4px">📍 ${pt.description}</div>` : ''}
-            ${pt.commentary ? `<div class="muted" style="margin-bottom:6px">${pt.commentary}</div>` : ''}
+            ${(sec.points || []).length > 1 ? `<span class="badge" style="margin-bottom:4px;display:inline-block">Вариант ${idx + 1}</span>` : ''}
+            ${pt.description ? `<div style="font-weight:700;color:var(--primary);margin-bottom:4px">📍 Где: ${pt.description}</div>` : ''}
+            ${pt.commentary ? `<div class="muted" style="margin-bottom:6px">Как / примечание: ${pt.commentary}</div>` : ''}
             ${(pt.wires || []).map((w) => {
               const grad = showColors ? (resolveColorGradient(w.description) || (w.primaryColor ? (w.secondaryColor && w.secondaryColor !== w.primaryColor ? `linear-gradient(90deg, ${w.primaryColor} 65%, ${w.secondaryColor} 65%)` : w.primaryColor) : null)) : null;
               return `<div style="display:flex;justify-content:space-between;align-items:center;margin:4px 0"><span><strong>${w.name}:</strong> ${w.description}</span>${grad ? `<span class="color-dot" style="width:40px;height:13px;background:${grad}"></span>` : ''}</div>`;
@@ -1458,10 +1463,11 @@ function openUserEditorModal(u) {
     return sections.map((sec) => `
       <div class="wire-row">
         <strong style="color:var(--primary)">🔗 ${sec.title || 'Подключение'}</strong>
-        ${(sec.points || []).map((pt) => `
+        ${(sec.points || []).map((pt, idx) => `
           <div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border)">
-            ${pt.description ? `<div style="font-weight:700;color:var(--primary);margin-bottom:4px">📍 ${pt.description}</div>` : ''}
-            ${pt.commentary ? `<div class="muted" style="margin-bottom:6px">${pt.commentary}</div>` : ''}
+            ${(sec.points || []).length > 1 ? `<span class="badge" style="margin-bottom:4px;display:inline-block">Вариант ${idx + 1}</span>` : ''}
+            ${pt.description ? `<div style="font-weight:700;color:var(--primary);margin-bottom:4px">📍 Где: ${pt.description}</div>` : ''}
+            ${pt.commentary ? `<div class="muted" style="margin-bottom:6px">Как / примечание: ${pt.commentary}</div>` : ''}
             ${(pt.wires || []).map((w) => {
               const grad = showColors ? (resolveColorGradient(w.description) || (w.primaryColor ? (w.secondaryColor && w.secondaryColor !== w.primaryColor ? `linear-gradient(90deg, ${w.primaryColor} 65%, ${w.secondaryColor} 65%)` : w.primaryColor) : null)) : null;
               return `<div style="display:flex;justify-content:space-between;align-items:center;margin:4px 0"><span><strong>${w.name}:</strong> ${w.description}</span>${grad ? `<span class="color-dot" style="width:40px;height:13px;background:${grad}"></span>` : ''}</div>`;
@@ -1602,10 +1608,11 @@ $('open-actions-btn').onclick = async () => {
     return sections.map((sec) => `
       <div class="wire-row">
         <strong style="color:var(--primary)">🔗 ${sec.title || 'Подключение'}</strong>
-        ${(sec.points || []).map((pt) => `
+        ${(sec.points || []).map((pt, idx) => `
           <div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border)">
-            ${pt.description ? `<div style="font-weight:700;color:var(--primary);margin-bottom:4px">📍 ${pt.description}</div>` : ''}
-            ${pt.commentary ? `<div class="muted" style="margin-bottom:6px">${pt.commentary}</div>` : ''}
+            ${(sec.points || []).length > 1 ? `<span class="badge" style="margin-bottom:4px;display:inline-block">Вариант ${idx + 1}</span>` : ''}
+            ${pt.description ? `<div style="font-weight:700;color:var(--primary);margin-bottom:4px">📍 Где: ${pt.description}</div>` : ''}
+            ${pt.commentary ? `<div class="muted" style="margin-bottom:6px">Как / примечание: ${pt.commentary}</div>` : ''}
             ${(pt.wires || []).map((w) => {
               const grad = showColors ? (resolveColorGradient(w.description) || (w.primaryColor ? (w.secondaryColor && w.secondaryColor !== w.primaryColor ? `linear-gradient(90deg, ${w.primaryColor} 65%, ${w.secondaryColor} 65%)` : w.primaryColor) : null)) : null;
               return `<div style="display:flex;justify-content:space-between;align-items:center;margin:4px 0"><span><strong>${w.name}:</strong> ${w.description}</span>${grad ? `<span class="color-dot" style="width:40px;height:13px;background:${grad}"></span>` : ''}</div>`;
@@ -1705,10 +1712,11 @@ $('change-own-pass-btn').onclick = () => {
     return sections.map((sec) => `
       <div class="wire-row">
         <strong style="color:var(--primary)">🔗 ${sec.title || 'Подключение'}</strong>
-        ${(sec.points || []).map((pt) => `
+        ${(sec.points || []).map((pt, idx) => `
           <div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--border)">
-            ${pt.description ? `<div style="font-weight:700;color:var(--primary);margin-bottom:4px">📍 ${pt.description}</div>` : ''}
-            ${pt.commentary ? `<div class="muted" style="margin-bottom:6px">${pt.commentary}</div>` : ''}
+            ${(sec.points || []).length > 1 ? `<span class="badge" style="margin-bottom:4px;display:inline-block">Вариант ${idx + 1}</span>` : ''}
+            ${pt.description ? `<div style="font-weight:700;color:var(--primary);margin-bottom:4px">📍 Где: ${pt.description}</div>` : ''}
+            ${pt.commentary ? `<div class="muted" style="margin-bottom:6px">Как / примечание: ${pt.commentary}</div>` : ''}
             ${(pt.wires || []).map((w) => {
               const grad = showColors ? (resolveColorGradient(w.description) || (w.primaryColor ? (w.secondaryColor && w.secondaryColor !== w.primaryColor ? `linear-gradient(90deg, ${w.primaryColor} 65%, ${w.secondaryColor} 65%)` : w.primaryColor) : null)) : null;
               return `<div style="display:flex;justify-content:space-between;align-items:center;margin:4px 0"><span><strong>${w.name}:</strong> ${w.description}</span>${grad ? `<span class="color-dot" style="width:40px;height:13px;background:${grad}"></span>` : ''}</div>`;

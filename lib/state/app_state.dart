@@ -193,11 +193,28 @@ class AppState extends ChangeNotifier {
       _brandLogos = await brandLogoService.loadCachedLogos();
       _lastSyncMillis = await cacheService.getLastSyncMillis();
       _rebuildDerivedState();
-      _isInitialLoading = false;
-      notifyListeners();
+
+      final savedLogin = await authService.getSavedLogin();
+      if (savedLogin.isNotEmpty) {
+        final cachedUser = await authService.loadCachedUser();
+        if (cachedUser != null &&
+            cachedUser.loginNormalized == savedLogin &&
+            !cachedUser.isBlocked &&
+            !cachedUser.isExpired) {
+          _currentUser = cachedUser;
+          _isOffline = true;
+          _isAuthChecking = false;
+          _isInitialLoading = false;
+          notifyListeners();
+          unawaited(authService.applyScreenProtection(isScreenProtected));
+        }
+      } else {
+        _isAuthChecking = false;
+        _isInitialLoading = false;
+        notifyListeners();
+      }
 
       final fbOk = await syncService.initFirebase();
-      final savedLogin = await authService.getSavedLogin();
       if (savedLogin.isNotEmpty) {
         if (fbOk) {
           final session = await authService.refreshSession(savedLogin);
@@ -206,7 +223,7 @@ class AppState extends ChangeNotifier {
           if (_currentUser == null && !session.isOffline) {
             await authService.clearSessionLogin();
           }
-        } else {
+        } else if (_currentUser == null) {
           _currentUser = await authService.loadCachedUser();
           _isOffline = true;
         }
