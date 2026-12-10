@@ -5,10 +5,14 @@ on:
     branches:
       - main
       - master
-    paths-ignore:
-      - 'README.md'
-      - 'sync/**'
-      - '.github/workflows/daily-sheet-sync.yml'
+    paths:
+      - 'lib/**'
+      - 'android/**'
+      - 'assets/**'
+      - 'test/**'
+      - 'pubspec.yaml'
+      - 'pubspec.lock'
+      - '.github/workflows/android-release.yml'
   workflow_dispatch:
 
 jobs:

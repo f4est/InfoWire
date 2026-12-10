@@ -40,8 +40,8 @@
    - Поддержка **3 языков** интерфейса (`Русский`, `Қазақша`, `English`), переключатель темы (**Светлая / Тёмная / Авто**), **3 режима списка** (`Компакт`, `Обычный`, `Крупный`), скрытие фото/пустых проводов, ползунок размера шрифта (85%–130%), очистка кэша фото, экран **«Мои заявки»** и **«История импорта»** (только для админов).
    - Автообновление APK через GitHub Releases (без лимитов REST API) + ночная автопроверка (23:00–06:00).
    - **Обновление в реальном времени**: Firestore `.snapshots()` мгновенно обновляют счётчик заявок в админке, список моделей, трекеры и права пользователей без перезапуска приложения.
-   - Ежедневный ночной импорт из Google Таблицы в **01:37 `Asia/Almaty`** (`37 20 * * *` UTC) + ручной запуск (`workflow_dispatch`) через [daily-sheet-sync.yml](file:///c:/Users/PC/Desktop/Projects/MyProjects/InfoWire/.github/workflows/daily-sheet-sync.yml). Если стандартный cron GitHub Actions задерживается до дня, можно бесплатно привязать точный ночной триггер на `cron-job.org` (вызов `workflow_dispatch` через GitHub API).
-   - Пересжатие уже загруженных фото в Cloudinary в лёгкий WebP с удалением старых тяжёлых копий — [compress-cloudinary.yml](file:///c:/Users/PC/Desktop/Projects/MyProjects/InfoWire/.github/workflows/compress-cloudinary.yml) (ручной запуск и еженедельно в ночь на понедельник).
+   - Импорт из Google Таблицы ([daily-sheet-sync.yml](file:///c:/Users/PC/Desktop/Projects/MyProjects/InfoWire/.github/workflows/daily-sheet-sync.yml)) и пересжатие Cloudinary ([compress-cloudinary.yml](file:///c:/Users/PC/Desktop/Projects/MyProjects/InfoWire/.github/workflows/compress-cloudinary.yml)) запускаются через `workflow_dispatch` (по точному расписанию вашего внешнего `cron-job.org` или вручную).
+   - Сборка новой версии Android APK ([android-release.yml](file:///c:/Users/PC/Desktop/Projects/MyProjects/InfoWire/.github/workflows/android-release.yml)) запускается автоматически **только при изменении файлов мобильного приложения** (`lib/**`, `android/**`, `assets/**`, `pubspec.*`).
 
 ---
 
@@ -54,7 +54,7 @@
 
 ## Локальный веб-интерфейс (localhost)
 
-В папке [website](file:///c:/Users/PC/Desktop/Projects/MyProjects/InfoWire/website/index.html) находится веб-версия InfoWire для запуска на локальном ПК с подключением к той же базе Firebase:
+В папке [website](file:///c:/Users/PC/Desktop/Projects/MyProjects/InfoWire/website/index.html) находится полноценная веб-версия InfoWire с тем же функционалом, что и в приложении (Каталог, Подбор, Трекеры, Мои заявки, Настройки с историей импорта и полная Админ-панель с созданием/редактированием авто, заявок и пользователей, WebP-загрузкой фото в Cloudinary, водяным знаком и сменой пароля):
 
 ```bash
 node website/server.mjs

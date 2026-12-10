@@ -1,9 +1,7 @@
 name: Recompress Cloudinary Images to WebP
 
 on:
-  schedule:
-    # Weekly cleanup on Sunday night: 21:15 UTC = 02:15 Asia/Almaty (Monday)
-    - cron: '15 21 * * 0'
+  # Triggered on schedule by external cron (cron-job.org) or manually
   workflow_dispatch:
 
 jobs:

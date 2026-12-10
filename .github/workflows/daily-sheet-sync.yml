@@ -1,16 +1,7 @@
 name: Daily Google Sheet to Firestore Sync
 
 on:
-  push:
-    branches:
-      - main
-      - master
-    paths:
-      - 'sync/**'
-      - '.github/workflows/daily-sheet-sync.yml'
-  schedule:
-    # 20:37 UTC = 01:37 Asia/Almaty (UTC+5), off-peak minute to reduce GitHub cron queue delays
-    - cron: '37 20 * * *'
+  # Triggered on exact schedule by external cron (cron-job.org) or manually
   workflow_dispatch:
 
 permissions:

@@ -41,7 +41,9 @@
           <button class="nav-item active" data-tab="catalog">🚗 Каталог авто</button>
           <button class="nav-item" data-tab="picker">🔎 Подбор по марке</button>
           <button class="nav-item" data-tab="trackers">📡 Трекеры</button>
+          <button class="nav-item" data-tab="requests">📝 Мои заявки</button>
           <button class="nav-item admin-only hidden" data-tab="admin">🛡️ Админ-панель <span id="pending-badge" class="pill-badge hidden">0</span></button>
+          <button class="nav-item" data-tab="settings">⚙️ Настройки</button>
         </nav>
       </div>
       <div class="sidebar-bottom">
@@ -63,6 +65,7 @@
         </div>
         <div class="topbar-stats">
           <span id="models-count-badge" class="stat-pill">0 авто</span>
+          <button id="add-car-btn" class="btn-primary small hidden">+ Добавить авто</button>
           <button id="refresh-btn" class="btn-outline small">🔄 Обновить</button>
         </div>
       </header>
@@ -70,43 +73,126 @@
       <section id="tab-catalog" class="tab-panel active">
         <div class="filter-bar">
           <select id="brand-filter"><option value="">Все марки</option></select>
+          <select id="side-filter"><option value="">Любое расположение</option></select>
+          <input id="year-min" type="number" placeholder="Год от" style="width:100px" />
+          <input id="year-max" type="number" placeholder="до" style="width:90px" />
           <select id="sort-select">
             <option value="nameAsc">По имени (А–Я)</option>
             <option value="nameDesc">По имени (Я–А)</option>
             <option value="newest">Сначала новые</option>
+            <option value="oldest">Сначала старые</option>
           </select>
-          <label class="chip-toggle"><input type="checkbox" id="only-photo-filter" /> Только с фото</label>
-          <label class="chip-toggle"><input type="checkbox" id="only-can-filter" /> Есть CAN</label>
+          <label class="chip-toggle"><input type="checkbox" id="only-photo-filter" /> С фото</label>
+          <label class="chip-toggle"><input type="checkbox" id="only-can-filter" /> CAN</label>
           <button id="reset-filters-btn" class="btn-ghost small">Сбросить</button>
         </div>
         <div id="catalog-grid" class="cards-grid"></div>
       </section>
 
       <section id="tab-picker" class="tab-panel">
+        <div id="picker-incomplete-banner" class="incomplete-banner hidden">
+          <div>
+            <strong>Незаполненные карточки</strong>
+            <div class="muted" id="incomplete-count-text">0 моделей без указанных проводов</div>
+          </div>
+          <button class="btn-outline small" id="open-incomplete-btn">Открыть →</button>
+        </div>
+        <div id="picker-popular-wrap" class="popular-wrap">
+          <div class="muted section-label">Частые марки</div>
+          <div id="popular-brands-bar" class="popular-bar"></div>
+        </div>
         <div id="picker-header" class="picker-header hidden">
           <button id="picker-back-btn" class="btn-outline small">← Все марки</button>
-          <h2 id="picker-title"></h2>
+          <h2 id="picker-title" style="margin:0"></h2>
+          <label id="upload-brand-logo-wrap" class="btn-outline small hidden" style="margin-left:auto;cursor:pointer">
+            🖼️ Загрузить значок марки
+            <input id="brand-logo-file" type="file" accept="image/*" class="hidden" />
+          </label>
         </div>
+        <div id="picker-az-bar" class="az-bar"></div>
         <div id="brands-grid" class="brands-grid"></div>
         <div id="picker-models-grid" class="cards-grid hidden"></div>
       </section>
 
       <section id="tab-trackers" class="tab-panel">
+        <div class="panel-header-row">
+          <h2 style="margin:0">Инструкции трекеров</h2>
+          <button id="add-tracker-btn" class="btn-primary small hidden">+ Добавить трекер</button>
+        </div>
         <div id="trackers-grid" class="trackers-grid"></div>
       </section>
 
-      <section id="tab-admin" class="tab-panel">
-        <div class="admin-tabs">
-          <button class="admin-subtab active" data-sub="requests">Заявки</button>
-          <button class="admin-subtab" data-sub="users">Пользователи</button>
-          <button class="admin-subtab" data-sub="audit">Журнал контроля</button>
+      <section id="tab-requests" class="tab-panel">
+        <div class="panel-header-row">
+          <h2 style="margin:0">Мои заявки</h2>
         </div>
+        <div id="my-requests-list"></div>
+      </section>
+
+      <section id="tab-admin" class="tab-panel">
+        <div class="panel-header-row">
+          <div class="admin-tabs" style="margin:0">
+            <button class="admin-subtab active" data-sub="requests">Заявки</button>
+            <button class="admin-subtab" data-sub="users">Пользователи</button>
+            <button class="admin-subtab" data-sub="audit">Журнал контроля</button>
+          </div>
+          <button id="create-user-btn" class="btn-primary small">+ Пользователь</button>
+        </div>
+        <div id="admin-toolbar" class="filter-bar" style="margin-top:14px"></div>
         <div id="admin-content" class="admin-content"></div>
+      </section>
+
+      <section id="tab-settings" class="tab-panel">
+        <div class="settings-grid">
+          <div class="settings-card">
+            <h3>Аккаунт и безопасность</h3>
+            <div id="settings-account-info" class="muted" style="margin-bottom:12px"></div>
+            <div style="display:flex;flex-wrap:wrap;gap:8px">
+              <button id="change-own-pass-btn" class="btn-outline small">🔑 Сменить пароль</button>
+              <a id="renew-sub-link" class="btn-outline small hidden" target="_blank">💳 Продлить подписку</a>
+            </div>
+            <div id="admin-watermark-wrap" class="hidden" style="margin-top:14px">
+              <label class="chip-toggle">
+                <input type="checkbox" id="global-watermark-toggle" />
+                Водяной знак для всех пользователей
+              </label>
+            </div>
+          </div>
+
+          <div class="settings-card">
+            <h3>Оформление и список</h3>
+            <div class="settings-controls">
+              <label>
+                <span>Плотность карточек</span>
+                <select id="density-select">
+                  <option value="compact">Компактный</option>
+                  <option value="standard" selected>Обычный</option>
+                  <option value="large">Крупный</option>
+                </select>
+              </label>
+              <label>
+                <span>Размер шрифта: <strong id="font-scale-val">100%</strong></span>
+                <input id="font-scale-slider" type="range" min="85" max="130" step="5" value="100" />
+              </label>
+              <label class="chip-toggle"><input type="checkbox" id="show-photos-toggle" checked /> Фото в списке</label>
+              <label class="chip-toggle"><input type="checkbox" id="show-colors-toggle" checked /> Цветные капсулы проводов</label>
+              <label class="chip-toggle"><input type="checkbox" id="hide-empty-toggle" /> Скрывать пустые провода</label>
+            </div>
+          </div>
+
+          <div id="import-history-card" class="settings-card hidden" style="grid-column: 1 / -1">
+            <div class="panel-header-row" style="margin-bottom:10px">
+              <h3 style="margin:0">История импорта (последние 10)</h3>
+              <button id="reload-sync-logs-btn" class="btn-ghost small">Обновить</button>
+            </div>
+            <div id="sync-logs-list"></div>
+          </div>
+        </div>
       </section>
     </main>
   </div>
 
-  <!-- Car Detail Modal -->
+  <!-- General Modal (Car Detail / Car Form / Tracker Form / User Editor / Credentials) -->
   <div id="detail-modal" class="modal hidden">
     <div class="modal-backdrop"></div>
     <div class="modal-dialog">
@@ -120,6 +206,9 @@
     <button id="lightbox-close" class="modal-close">✕</button>
     <img id="lightbox-img" alt="Фото" />
   </div>
+
+  <!-- Global Watermark Overlay -->
+  <div id="watermark-overlay" class="watermark-overlay hidden"></div>
 
   <script type="module" src="/app.js"></script>
 </body>
