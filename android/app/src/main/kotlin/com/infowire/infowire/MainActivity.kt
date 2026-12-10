@@ -1,6 +1,8 @@
 package com.infowire.infowire
 
 import android.app.assist.AssistContent
+import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Debug
@@ -69,6 +71,22 @@ class MainActivity : FlutterActivity() {
                         runOnUiThread {
                             applyScreenProtection(enabled)
                             result.success(true)
+                        }
+                    }
+                    "openExternalUrl" -> {
+                        val url = call.argument<String>("url") ?: ""
+                        if (url.isEmpty()) {
+                            result.success(false)
+                            return@setMethodCallHandler
+                        }
+                        try {
+                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            }
+                            startActivity(intent)
+                            result.success(true)
+                        } catch (_: Throwable) {
+                            result.success(false)
                         }
                     }
                     else -> result.notImplemented()

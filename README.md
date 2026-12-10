@@ -52,6 +52,18 @@
 
 ---
 
+## Локальный веб-интерфейс (localhost)
+
+В папке [website](file:///c:/Users/PC/Desktop/Projects/MyProjects/InfoWire/website/index.html) находится веб-версия InfoWire для запуска на локальном ПК с подключением к той же базе Firebase:
+
+```bash
+node website/server.mjs
+```
+
+Откройте в браузере **`http://localhost:8080`** (конфигурация Firebase автоматически подхватывается из `android/app/google-services.json`).
+
+---
+
 ## Секреты GitHub Actions (`Settings → Secrets and variables → Actions`)
 
 - `FIREBASE_SERVICE_ACCOUNT_JSON` — JSON-ключ Service Account (для импорта Google Таблицы в Firestore).

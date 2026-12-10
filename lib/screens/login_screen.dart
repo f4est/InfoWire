@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../state/app_state.dart';
+import '../utils/contact_sheet.dart';
 
 class LoginScreen extends StatefulWidget {
   final AppState appState;
@@ -196,6 +197,15 @@ class _LoginScreenState extends State<LoginScreen> {
                             ),
                           ],
                         ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    OutlinedButton.icon(
+                      onPressed: () => showContactSupportSheet(context),
+                      icon: const Icon(Icons.shopping_bag_outlined),
+                      label: const Text('Купить доступ'),
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size.fromHeight(46),
                       ),
                     ),
                   ],

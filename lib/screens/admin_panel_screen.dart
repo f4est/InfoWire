@@ -1,4 +1,6 @@
+import 'dart:math';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import '../models/app_user.dart';
 import '../models/car_model.dart';
 import '../models/pending_change.dart';
@@ -91,6 +93,12 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
     int addDaysMillis(int days) =>
         DateTime.now().add(Duration(days: days)).millisecondsSinceEpoch;
 
+    String generatePassword() {
+      const chars = 'abcdefghjkmnpqrstuvwxyz23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+      final rand = Random.secure();
+      return List.generate(8, (_) => chars[rand.nextInt(chars.length)]).join();
+    }
+
     final created = await showDialog<bool>(
       context: context,
       builder: (ctx) => StatefulBuilder(
@@ -111,10 +119,17 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                 const SizedBox(height: 10),
                 TextField(
                   controller: passCtrl,
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     labelText: 'Пароль * (мин. 4 символа)',
-                    border: OutlineInputBorder(),
+                    border: const OutlineInputBorder(),
                     isDense: true,
+                    suffixIcon: IconButton(
+                      tooltip: 'Сгенерировать пароль',
+                      icon: const Icon(Icons.casino_outlined),
+                      onPressed: () {
+                        passCtrl.text = generatePassword();
+                      },
+                    ),
                   ),
                 ),
                 if (current.isSuperAdmin) ...[
@@ -222,12 +237,107 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
         ),
       ),
     );
+    final createdLogin = loginCtrl.text.trim();
+    final createdPass = passCtrl.text;
     loginCtrl.dispose();
     passCtrl.dispose();
 
     if (created == true) {
       await _loadAll();
+      if (mounted) {
+        await _showClientCredentialsDialog(
+          login: createdLogin,
+          password: createdPass,
+          expiresAtMillis: expiresAtMillis,
+        );
+      }
     }
+  }
+
+  Future<void> _showClientCredentialsDialog({
+    required String login,
+    required String password,
+    required int expiresAtMillis,
+  }) async {
+    final linkCtrl = TextEditingController();
+    final expiryText = expiresAtMillis == 0
+        ? 'Бессрочно'
+        : 'До ${_formatDateOnly(expiresAtMillis)}';
+
+    String buildMessage() {
+      final customLink = linkCtrl.text.trim();
+      return [
+        'Доступ к приложению InfoWire:',
+        'Логин: $login',
+        'Пароль: $password',
+        'Срок действия: $expiryText',
+        if (customLink.isNotEmpty) 'Скачать приложение: $customLink',
+        'Важно: логин привязывается к 1 устройству при первом входе.',
+      ].join('\n');
+    }
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlgState) => AlertDialog(
+          title: const Text('Данные клиента готовы'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                TextField(
+                  controller: linkCtrl,
+                  onChanged: (_) => setDlgState(() {}),
+                  decoration: const InputDecoration(
+                    labelText: 'Ссылка на скачивание APK (по желанию)',
+                    hintText: 'Например, ваша ссылка на Google Drive',
+                    border: OutlineInputBorder(),
+                    isDense: true,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Theme.of(ctx)
+                        .colorScheme
+                        .surfaceContainerHighest
+                        .withValues(alpha: 0.6),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: SelectableText(
+                    buildMessage(),
+                    style: const TextStyle(fontSize: 13),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Закрыть'),
+            ),
+            FilledButton.icon(
+              onPressed: () async {
+                await Clipboard.setData(ClipboardData(text: buildMessage()));
+                if (ctx.mounted) Navigator.pop(ctx);
+                if (!mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Данные для клиента скопированы'),
+                  ),
+                );
+              },
+              icon: const Icon(Icons.copy_rounded, size: 18),
+              label: const Text('Скопировать для клиента'),
+            ),
+          ],
+        ),
+      ),
+    );
+    linkCtrl.dispose();
   }
 
   Future<void> _openUserEditor(AppUser target) async {

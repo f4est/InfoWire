@@ -4,6 +4,7 @@ import '../models/car_model.dart';
 import '../services/app_update_service.dart';
 import '../services/local_cache_service.dart';
 import '../state/app_state.dart';
+import '../utils/contact_sheet.dart';
 import 'admin_panel_screen.dart';
 import 'my_requests_screen.dart';
 
@@ -240,6 +241,59 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                 ),
                 const SizedBox(height: 12),
+                if (!user.isSuperAdmin && user.expiresAtMillis > 0) ...[
+                  Builder(
+                    builder: (_) {
+                      final remaining = DateTime.fromMillisecondsSinceEpoch(
+                        user.expiresAtMillis,
+                      ).difference(DateTime.now());
+                      if (remaining.inHours > 72) {
+                        return const SizedBox.shrink();
+                      }
+                      final days = remaining.inHours <= 24
+                          ? 'сегодня'
+                          : 'через ${(remaining.inHours / 24).ceil()} дн.';
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: 12),
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: Colors.amber.withValues(alpha: 0.16),
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color: Colors.amber.withValues(alpha: 0.45),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.warning_amber_rounded,
+                              color: Colors.amber.shade800,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                'Подписка заканчивается $days (до ${_formatDate(user.expiresAtMillis)})',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            FilledButton.tonal(
+                              onPressed: () => showContactSupportSheet(
+                                context,
+                                loginName: user.login,
+                                isRenewal: true,
+                              ),
+                              child: const Text('Продлить'),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                  ),
+                ],
               ],
 
               if (canAdminPanel) ...[
