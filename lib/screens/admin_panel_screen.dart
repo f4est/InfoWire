@@ -357,6 +357,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
     UserRole role = target.role;
     bool isBlocked = target.isBlocked;
     int expiresAtMillis = target.expiresAtMillis;
+    int maxDevices = target.maxDevices;
     UserPermissions perms = target.permissions;
     final newPassCtrl = TextEditingController();
 
@@ -447,6 +448,35 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                             icon: const Icon(Icons.phonelink_erase_outlined),
                             label: const Text('Сбросить устройство'),
                           ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            perms.allowMultipleDevices
+                                ? 'Устройства: безлимит (∞)'
+                                : 'Мест для устройств: $maxDevices (занято: ${target.devices.length})',
+                            style: Theme.of(context).textTheme.labelLarge,
+                          ),
+                        ),
+                        IconButton.outlined(
+                          visualDensity: VisualDensity.compact,
+                          tooltip: 'Уменьшить лимит',
+                          onPressed: perms.allowMultipleDevices || maxDevices <= 1
+                              ? null
+                              : () => setSheetState(() => maxDevices--),
+                          icon: const Icon(Icons.remove, size: 18),
+                        ),
+                        const SizedBox(width: 6),
+                        FilledButton.tonalIcon(
+                          onPressed: perms.allowMultipleDevices
+                              ? null
+                              : () => setSheetState(() => maxDevices++),
+                          icon: const Icon(Icons.add, size: 18),
+                          label: const Text('+1 место'),
                         ),
                       ],
                     ),
@@ -659,9 +689,9 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                     ),
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
-                      title: const Text('Разрешить несколько устройств'),
-                      subtitle: const Text(
-                        'При выключении сохраняется только первое устройство',
+                      title: const Text('Безлимит устройств'),
+                      subtitle: Text(
+                        'При выключении сохраняются первые $maxDevices устр.',
                       ),
                       value: perms.allowMultipleDevices,
                       onChanged: (v) => setSheetState(
@@ -709,6 +739,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                         activeDeviceId: target.primaryDeviceId,
                         deviceName: target.primaryDeviceName,
                         devices: target.devices,
+                        maxDevices: maxDevices,
                         lastLoginMillis: target.lastLoginMillis,
                         expiresAtMillis: expiresAtMillis,
                         permissions: perms,
@@ -1129,13 +1160,14 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                                 subtitle: Text(
                                   [
                                     u.primaryDeviceId.isNotEmpty
-                                        ? (u.devices.length > 1
-                                            ? '${u.primaryDeviceName} (+${u.devices.length - 1})'
-                                            : u.primaryDeviceName)
-                                        : 'Устройство свободно',
+                                        ? (u.permissions.allowMultipleDevices ||
+                                                u.isSuperAdmin
+                                            ? '${u.primaryDeviceName} (∞)'
+                                            : '${u.primaryDeviceName} (${u.devices.length}/${u.maxDevices})')
+                                        : 'Устройство свободно (${u.permissions.allowMultipleDevices || u.isSuperAdmin ? "∞" : "${u.maxDevices} мест"})',
                                     if (u.permissions.allowMultipleDevices &&
                                         !u.isSuperAdmin)
-                                      'Мульти-вход',
+                                      'Безлимит',
                                     if (u.expiresAtMillis > 0)
                                       (u.isExpired
                                           ? 'Подписка истекла'

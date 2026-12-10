@@ -141,6 +141,85 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return '${pad(dt.day)}.${pad(dt.month)}.${dt.year}';
   }
 
+  Future<void> _showChangePasswordDialog(AppState state) async {
+    final user = state.currentUser;
+    if (user == null) return;
+    final oldCtrl = TextEditingController();
+    final newCtrl = TextEditingController();
+    bool saving = false;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDlgState) => AlertDialog(
+          title: const Text('Сменить пароль'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: oldCtrl,
+                obscureText: true,
+                decoration: const InputDecoration(
+                  labelText: 'Текущий пароль',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: newCtrl,
+                obscureText: true,
+                decoration: const InputDecoration(
+                  labelText: 'Новый пароль (мин. 4 символа)',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: saving ? null : () => Navigator.pop(ctx),
+              child: const Text('Отмена'),
+            ),
+            FilledButton(
+              onPressed: saving
+                  ? null
+                  : () async {
+                      setDlgState(() => saving = true);
+                      try {
+                        await state.authService.changeOwnPassword(
+                          user: user,
+                          currentPassword: oldCtrl.text,
+                          newPassword: newCtrl.text,
+                        );
+                        if (ctx.mounted) Navigator.pop(ctx);
+                        if (!mounted) return;
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Пароль успешно изменён')),
+                        );
+                      } catch (e) {
+                        setDlgState(() => saving = false);
+                        if (!ctx.mounted) return;
+                        ScaffoldMessenger.of(ctx).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              e.toString().replaceFirst('Exception: ', ''),
+                            ),
+                          ),
+                        );
+                      }
+                    },
+              child: const Text('Сохранить'),
+            ),
+          ],
+        ),
+      ),
+    );
+    oldCtrl.dispose();
+    newCtrl.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
@@ -234,9 +313,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         state.isOffline ? 'Оффлайн' : 'Онлайн',
                       ].join(' • '),
                     ),
-                    trailing: TextButton(
-                      onPressed: () => state.logout(),
-                      child: Text(state.tr('logout')),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          tooltip: 'Сменить пароль',
+                          icon: const Icon(Icons.key_outlined),
+                          onPressed: () => _showChangePasswordDialog(state),
+                        ),
+                        TextButton(
+                          onPressed: () => state.logout(),
+                          child: Text(state.tr('logout')),
+                        ),
+                      ],
                     ),
                   ),
                 ),

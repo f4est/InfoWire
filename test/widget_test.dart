@@ -297,4 +297,33 @@ void main() {
     });
     expect(unlimited.isExpired, isFalse);
   });
+
+  test('AppUser maxDevices enforces exact slot count when unlimited is off', () {
+    final twoSlotUser = AppUser.fromMap({
+      'login': 'sto_box',
+      'role': 'user',
+      'maxDevices': 2,
+      'activeDeviceId': 'dev_1',
+      'devices': [
+        {'deviceId': 'dev_1', 'deviceName': 'Phone 1', 'boundAtMillis': 100},
+      ],
+      'permissions': {'allowMultipleDevices': false},
+    });
+    expect(twoSlotUser.isDeviceAllowed('dev_1'), isTrue);
+    expect(twoSlotUser.isDeviceAllowed('dev_2'), isTrue); // 2nd slot free
+
+    final fullUser = AppUser.fromMap({
+      'login': 'sto_box',
+      'role': 'user',
+      'maxDevices': 2,
+      'activeDeviceId': 'dev_1',
+      'devices': [
+        {'deviceId': 'dev_1', 'deviceName': 'Phone 1', 'boundAtMillis': 100},
+        {'deviceId': 'dev_2', 'deviceName': 'Phone 2', 'boundAtMillis': 200},
+      ],
+      'permissions': {'allowMultipleDevices': false},
+    });
+    expect(fullUser.isDeviceAllowed('dev_2'), isTrue);
+    expect(fullUser.isDeviceAllowed('dev_3'), isFalse); // 2/2 slots used
+  });
 }

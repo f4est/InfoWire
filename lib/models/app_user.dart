@@ -213,6 +213,7 @@ class AppUser {
   final String activeDeviceId;
   final String deviceName;
   final List<UserDevice> devices;
+  final int maxDevices;
   final int lastLoginMillis;
   final int expiresAtMillis;
   final UserPermissions permissions;
@@ -226,6 +227,7 @@ class AppUser {
     this.activeDeviceId = '',
     this.deviceName = '',
     this.devices = const [],
+    this.maxDevices = 1,
     this.lastLoginMillis = 0,
     this.expiresAtMillis = 0,
     required this.permissions,
@@ -248,8 +250,10 @@ class AppUser {
   bool isDeviceAllowed(String deviceId) {
     if (isSuperAdmin) return true;
     if (effectivePermissions.allowMultipleDevices) return true;
-    if (primaryDeviceId.isEmpty) return true;
-    return primaryDeviceId == deviceId;
+    if (devices.isEmpty && primaryDeviceId.isEmpty) return true;
+    if (devices.any((d) => d.deviceId == deviceId)) return true;
+    if (primaryDeviceId == deviceId) return true;
+    return devices.length < maxDevices;
   }
 
   UserPermissions get effectivePermissions =>
@@ -292,6 +296,10 @@ class AppUser {
       );
     }
 
+    final rawMaxDevices = (map['maxDevices'] is num)
+        ? (map['maxDevices'] as num).toInt()
+        : 1;
+
     return AppUser(
       login: login,
       loginNormalized:
@@ -303,6 +311,7 @@ class AppUser {
           devices.isNotEmpty ? devices.first.deviceId : activeDeviceId,
       deviceName: devices.isNotEmpty ? devices.first.deviceName : deviceName,
       devices: devices,
+      maxDevices: rawMaxDevices < 1 ? 1 : rawMaxDevices,
       lastLoginMillis: lastLogin,
       expiresAtMillis: (map['expiresAtMillis'] is num)
           ? (map['expiresAtMillis'] as num).toInt()
@@ -322,6 +331,7 @@ class AppUser {
         'activeDeviceId': primaryDeviceId,
         'deviceName': primaryDeviceName,
         'devices': devices.map((d) => d.toMap()).toList(),
+        'maxDevices': maxDevices,
         'lastLoginMillis': lastLoginMillis,
         'expiresAtMillis': expiresAtMillis,
         'permissions': effectivePermissions.toMap(),

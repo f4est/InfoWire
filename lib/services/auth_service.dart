@@ -324,6 +324,7 @@ class AuthService {
         deviceName:
             nextDevices.isNotEmpty ? nextDevices.first.deviceName : device.deviceName,
         devices: nextDevices,
+        maxDevices: user.maxDevices,
         lastLoginMillis: nowMillis,
         expiresAtMillis: user.expiresAtMillis,
         permissions: user.effectivePermissions,
@@ -408,6 +409,7 @@ class AuthService {
     required UserPermissions permissions,
     required String actorLogin,
     int expiresAtMillis = 0,
+    int maxDevices = 1,
   }) async {
     final trimmed = login.trim();
     final norm = normalizeText(trimmed);
@@ -433,6 +435,7 @@ class AuthService {
       'activeDeviceId': '',
       'deviceName': '',
       'devices': [],
+      'maxDevices': maxDevices < 1 ? 1 : maxDevices,
       'lastLoginMillis': 0,
       'expiresAtMillis': expiresAtMillis,
       'permissions': permissions.toMap(),
@@ -455,13 +458,15 @@ class AuthService {
     final payload = <String, dynamic>{
       'role': user.role.firestoreValue,
       'isBlocked': user.isBlocked,
+      'maxDevices': user.maxDevices < 1 ? 1 : user.maxDevices,
       'expiresAtMillis': user.expiresAtMillis,
       'permissions': user.permissions.toMap(),
     };
     if (!user.permissions.allowMultipleDevices) {
-      // Keep only the first registered device when multi-device is turned off
+      // Keep only the first `maxDevices` registered devices when unlimited is turned off
+      final limit = user.maxDevices < 1 ? 1 : user.maxDevices;
       final kept = user.devices.isNotEmpty
-          ? [user.devices.first]
+          ? user.devices.take(limit).toList()
           : (user.activeDeviceId.isNotEmpty
               ? [
                   UserDevice(
@@ -509,6 +514,46 @@ class AuthService {
     await logAudit(
       actorLogin: actorLogin,
       action: 'Сбросил устройство',
+      target: user.login,
+    );
+  }
+
+  Future<void> changeOwnPassword({
+    required AppUser user,
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    if (newPassword.trim().length < 4) {
+      throw Exception('Новый пароль должен быть не короче 4 символов');
+    }
+    if (hashPassword(currentPassword) != user.passwordHash) {
+      throw Exception('Текущий пароль указан неверно');
+    }
+    final newHash = hashPassword(newPassword.trim());
+    await FirebaseFirestore.instance
+        .collection(_usersCollection)
+        .doc(user.loginNormalized)
+        .set({'passwordHash': newHash}, SetOptions(merge: true));
+
+    await saveCachedUser(
+      AppUser(
+        login: user.login,
+        loginNormalized: user.loginNormalized,
+        passwordHash: newHash,
+        role: user.role,
+        isBlocked: user.isBlocked,
+        activeDeviceId: user.activeDeviceId,
+        deviceName: user.deviceName,
+        devices: user.devices,
+        maxDevices: user.maxDevices,
+        lastLoginMillis: user.lastLoginMillis,
+        expiresAtMillis: user.expiresAtMillis,
+        permissions: user.permissions,
+      ),
+    );
+    await logAudit(
+      actorLogin: user.login,
+      action: 'Сменил пароль',
       target: user.login,
     );
   }
