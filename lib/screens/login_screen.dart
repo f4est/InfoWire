@@ -199,15 +199,8 @@ class _LoginScreenState extends State<LoginScreen> {
                         ),
                       ),
                     ),
-                    const SizedBox(height: 16),
-                    OutlinedButton.icon(
-                      onPressed: () => showContactSupportSheet(context),
-                      icon: const Icon(Icons.shopping_bag_outlined),
-                      label: const Text('Купить доступ'),
-                      style: OutlinedButton.styleFrom(
-                        minimumSize: const Size.fromHeight(46),
-                      ),
-                    ),
+                    const SizedBox(height: 18),
+                    const TariffsAndContactCard(compact: true),
                   ],
                 ),
               ),

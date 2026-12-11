@@ -1455,6 +1455,7 @@ function openCreateUserModal() {
       `Логин: ${login}`,
       `Пароль: ${pass}`,
       `Срок действия: ${expiresAtMillis ? `До ${formatDate(expiresAtMillis)}` : 'Бессрочно'}`,
+      'Скачать приложение: https://github.com/f4est/InfoWire/releases/latest/download/app-release.apk',
       'Важно: логин привязывается к 1 устройству при первом входе.',
     ].join('\n');
 

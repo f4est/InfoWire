@@ -385,6 +385,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ],
               ],
 
+              if (user != null && !user.isRoot) ...[
+                TariffsAndContactCard(
+                  loginName: user.login,
+                  isRenewal: true,
+                  compact: true,
+                ),
+                const SizedBox(height: 16),
+              ],
+
               if (canAdminPanel) ...[
                 Container(
                   decoration: cardBox(),

@@ -291,85 +291,63 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
     required String password,
     required int expiresAtMillis,
   }) async {
-    final linkCtrl = TextEditingController();
+    const latestApkUrl =
+        'https://github.com/f4est/InfoWire/releases/latest/download/app-release.apk';
     final expiryText = expiresAtMillis == 0
         ? 'Бессрочно'
         : 'До ${_formatDateOnly(expiresAtMillis)}';
 
-    String buildMessage() {
-      final customLink = linkCtrl.text.trim();
-      return [
-        'Доступ к приложению InfoWire:',
-        'Логин: $login',
-        'Пароль: $password',
-        'Срок действия: $expiryText',
-        if (customLink.isNotEmpty) 'Скачать приложение: $customLink',
-        'Важно: логин привязывается к 1 устройству при первом входе.',
-      ].join('\n');
-    }
+    final message = [
+      'Доступ к приложению InfoWire:',
+      'Логин: $login',
+      'Пароль: $password',
+      'Срок действия: $expiryText',
+      'Скачать приложение: $latestApkUrl',
+      'Важно: логин привязывается к 1 устройству при первом входе.',
+    ].join('\n');
 
     await showDialog<void>(
       context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setDlgState) => AlertDialog(
-          title: const Text('Данные клиента готовы'),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                TextField(
-                  controller: linkCtrl,
-                  onChanged: (_) => setDlgState(() {}),
-                  decoration: const InputDecoration(
-                    labelText: 'Ссылка на скачивание APK (по желанию)',
-                    hintText: 'Например, ваша ссылка на Google Drive',
-                    border: OutlineInputBorder(),
-                    isDense: true,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: Theme.of(ctx)
-                        .colorScheme
-                        .surfaceContainerHighest
-                        .withValues(alpha: 0.6),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: SelectableText(
-                    buildMessage(),
-                    style: const TextStyle(fontSize: 13),
-                  ),
-                ),
-              ],
+      builder: (ctx) => AlertDialog(
+        title: const Text('Данные клиента готовы'),
+        content: SingleChildScrollView(
+          child: Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: Theme.of(ctx)
+                  .colorScheme
+                  .surfaceContainerHighest
+                  .withValues(alpha: 0.6),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: SelectableText(
+              message,
+              style: const TextStyle(fontSize: 13),
             ),
           ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: const Text('Закрыть'),
-            ),
-            FilledButton.icon(
-              onPressed: () async {
-                await Clipboard.setData(ClipboardData(text: buildMessage()));
-                if (ctx.mounted) Navigator.pop(ctx);
-                if (!mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Данные для клиента скопированы'),
-                  ),
-                );
-              },
-              icon: const Icon(Icons.copy_rounded, size: 18),
-              label: const Text('Скопировать для клиента'),
-            ),
-          ],
         ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Закрыть'),
+          ),
+          FilledButton.icon(
+            onPressed: () async {
+              await Clipboard.setData(ClipboardData(text: message));
+              if (ctx.mounted) Navigator.pop(ctx);
+              if (!mounted) return;
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('Данные для клиента скопированы'),
+                ),
+              );
+            },
+            icon: const Icon(Icons.copy_rounded, size: 18),
+            label: const Text('Скопировать для клиента'),
+          ),
+        ],
       ),
     );
-    linkCtrl.dispose();
   }
 
   Future<void> _openUserEditor(AppUser target) async {
