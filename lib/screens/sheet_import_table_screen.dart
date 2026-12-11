@@ -281,7 +281,17 @@ class _SheetImportTableScreenState extends State<SheetImportTableScreen> {
                 const Divider(height: 8),
                 Expanded(
                   child: filtered.isEmpty
-                      ? const Center(child: Text('Строки не найдены'))
+                      ? Center(
+                          child: Padding(
+                            padding: const EdgeInsets.all(24),
+                            child: Text(
+                              _rows.isEmpty
+                                  ? 'Таблица пока пуста.\nЗапустите импорт Google Таблицы в Actions (после 13:00 по Алматы, когда сбросится лимит Firebase) — после этого здесь появятся все строки.'
+                                  : 'Строки не найдены',
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
+                        )
                       : SingleChildScrollView(
                           scrollDirection: Axis.vertical,
                           child: SingleChildScrollView(

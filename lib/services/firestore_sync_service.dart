@@ -89,9 +89,9 @@ class FirestoreSyncService {
           for (final m in currentModels) m.docId: m,
       };
 
-      // When initial cache is empty (or forceFull), load the free jsDelivr CDN
+      // When initial cache is empty/incomplete (or forceFull), load the free jsDelivr CDN
       // snapshot first (0 Firestore reads for 3300+ cars) and only fetch deltas!
-      if (lastSync == 0) {
+      if (lastSync == 0 || currentModels.length < 20) {
         final bundle = await _tryLoadCdnBundle();
         if (bundle != null && bundle.models.isNotEmpty) {
           for (final m in bundle.models) {
