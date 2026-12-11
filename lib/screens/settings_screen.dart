@@ -385,7 +385,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ],
               ],
 
-              if (user != null && !user.isRoot) ...[
+              if (user != null && !user.isSuperAdmin) ...[
                 _ContributionDiscountCard(state: state),
                 const SizedBox(height: 12),
                 TariffsAndContactCard(

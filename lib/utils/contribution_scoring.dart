@@ -64,3 +64,60 @@ int calculateDiscountPercent(int totalPoints, double pointsPerPercentK) {
   final raw = (totalPoints / pointsPerPercentK).floor();
   return raw.clamp(0, 50);
 }
+
+bool _wireChanged(WireField a, WireField b) =>
+    a.raw.trim() != b.raw.trim() || a.photoUrl.trim() != b.photoUrl.trim();
+
+bool hasMainSectionChangedOrFilled(CarModel car, {CarModel? previous}) {
+  if (previous == null) {
+    return car.starter.hasAnyContent ||
+        car.fuelPump.hasAnyContent ||
+        car.ignition.hasAnyContent ||
+        car.plus.hasAnyContent ||
+        car.minus.hasAnyContent ||
+        car.side.isNotEmpty ||
+        car.notes.trim().isNotEmpty ||
+        car.userPhotos.isNotEmpty;
+  }
+  return _wireChanged(car.starter, previous.starter) ||
+      _wireChanged(car.fuelPump, previous.fuelPump) ||
+      _wireChanged(car.ignition, previous.ignition) ||
+      _wireChanged(car.plus, previous.plus) ||
+      _wireChanged(car.minus, previous.minus) ||
+      car.side.raw.trim() != previous.side.raw.trim() ||
+      car.notes.trim() != previous.notes.trim() ||
+      car.userPhotos.join('|') != previous.userPhotos.join('|');
+}
+
+bool hasCanSectionChangedOrFilled(CarModel car, {CarModel? previous}) {
+  if (previous == null) {
+    return car.canH.hasAnyContent ||
+        car.canL.hasAnyContent ||
+        car.canPlus.hasAnyContent ||
+        car.canMinus.hasAnyContent;
+  }
+  return _wireChanged(car.canH, previous.canH) ||
+      _wireChanged(car.canL, previous.canL) ||
+      _wireChanged(car.canPlus, previous.canPlus) ||
+      _wireChanged(car.canMinus, previous.canMinus);
+}
+
+CarModel applySectionAttribution(
+  CarModel car, {
+  required String authorLabel,
+  CarModel? previous,
+  bool preserveMainBy = false,
+  bool preserveCanBy = false,
+}) {
+  final cleanAuthor = authorLabel.trim();
+  if (cleanAuthor.isEmpty) return car;
+  final nextMainBy = (!preserveMainBy &&
+          hasMainSectionChangedOrFilled(car, previous: previous))
+      ? cleanAuthor
+      : car.mainBy;
+  final nextCanBy = (!preserveCanBy &&
+          hasCanSectionChangedOrFilled(car, previous: previous))
+      ? cleanAuthor
+      : car.canBy;
+  return car.copyWith(mainBy: nextMainBy, canBy: nextCanBy);
+}

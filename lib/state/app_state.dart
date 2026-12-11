@@ -141,7 +141,7 @@ class AppState extends ChangeNotifier {
   double get discountPointsPerPercent => _discountPointsPerPercent;
   List<PendingChange> get myApprovedContributions => _myApprovedContributions;
   int get myContributionPoints =>
-      _myApprovedContributions.fold<int>(0, (sum, c) => sum + c.effectivePoints);
+      _myApprovedContributions.fold<int>(0, (total, c) => total + c.effectivePoints);
   int get myDiscountPercent =>
       calculateDiscountPercent(myContributionPoints, _discountPointsPerPercent);
 
@@ -793,11 +793,25 @@ class AppState extends ChangeNotifier {
     }
 
     if (user.isAdminOrAbove || permissions.canDirectEdit) {
-      final err = await saveModel(model);
+      final prevIdx = _allModels.indexWhere((m) => m.docId == model.docId);
+      final previous = prevIdx >= 0 ? _allModels[prevIdx] : null;
+      final authorLabel = user.isAdminOrAbove ? 'Admin' : user.login;
+      final preserveMain =
+          model.mainBy.trim() != (previous?.mainBy.trim() ?? '');
+      final preserveCan =
+          model.canBy.trim() != (previous?.canBy.trim() ?? '');
+      final attributed = applySectionAttribution(
+        model,
+        authorLabel: authorLabel,
+        previous: previous,
+        preserveMainBy: preserveMain,
+        preserveCanBy: preserveCan,
+      );
+      final err = await saveModel(attributed);
       await authService.logAudit(
         actorLogin: user.login,
         action: isNew ? 'Добавил модель' : 'Отредактировал модель',
-        target: model.displayTitle,
+        target: attributed.displayTitle,
       );
       return (submittedAsProposal: false, error: err);
     }

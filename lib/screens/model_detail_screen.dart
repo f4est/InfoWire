@@ -427,33 +427,47 @@ class _ModelDetailScreenState extends State<ModelDetailScreen> {
                             child: switch (_wireTabIndex) {
                               0 => Column(
                                   key: const ValueKey<int>(0),
-                                  children: _buildWireCards(context, [
-                                    (
-                                      title: widget.appState.tr('wire_starter'),
-                                      icon: Icons.bolt_outlined,
-                                      field: current.starter,
-                                    ),
-                                    (
-                                      title: widget.appState.tr('wire_fuel_pump'),
-                                      icon: Icons.local_gas_station_outlined,
-                                      field: current.fuelPump,
-                                    ),
-                                    (
-                                      title: widget.appState.tr('wire_ignition'),
-                                      icon: Icons.key_outlined,
-                                      field: current.ignition,
-                                    ),
-                                    (
-                                      title: widget.appState.tr('wire_plus'),
-                                      icon: Icons.add_circle_outline,
-                                      field: current.plus,
-                                    ),
-                                    (
-                                      title: widget.appState.tr('wire_minus'),
-                                      icon: Icons.remove_circle_outline,
-                                      field: current.minus,
-                                    ),
-                                  ]),
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: [
+                                    ..._buildWireCards(context, [
+                                      (
+                                        title: widget.appState.tr('wire_starter'),
+                                        icon: Icons.bolt_outlined,
+                                        field: current.starter,
+                                      ),
+                                      (
+                                        title: widget.appState.tr('wire_fuel_pump'),
+                                        icon: Icons.local_gas_station_outlined,
+                                        field: current.fuelPump,
+                                      ),
+                                      (
+                                        title: widget.appState.tr('wire_ignition'),
+                                        icon: Icons.key_outlined,
+                                        field: current.ignition,
+                                      ),
+                                      (
+                                        title: widget.appState.tr('wire_plus'),
+                                        icon: Icons.add_circle_outline,
+                                        field: current.plus,
+                                      ),
+                                      (
+                                        title: widget.appState.tr('wire_minus'),
+                                        icon: Icons.remove_circle_outline,
+                                        field: current.minus,
+                                      ),
+                                    ]),
+                                    if (current.mainBy.isNotEmpty ||
+                                        (user?.isAdminOrAbove ?? false))
+                                      _SectionAuthorBadge(
+                                        author: current.mainBy,
+                                        isAdmin: user?.isAdminOrAbove ?? false,
+                                        onEdit: () => _editSectionAuthor(
+                                          context,
+                                          current,
+                                          isCan: false,
+                                        ),
+                                      ),
+                                  ],
                                 ),
                               1 => Builder(
                                   key: const ValueKey<int>(1),
@@ -539,6 +553,18 @@ class _ModelDetailScreenState extends State<ModelDetailScreen> {
                                             ),
                                           ),
                                         ]),
+                                        if (current.canBy.isNotEmpty ||
+                                            (user?.isAdminOrAbove ?? false))
+                                          _SectionAuthorBadge(
+                                            author: current.canBy,
+                                            isAdmin:
+                                                user?.isAdminOrAbove ?? false,
+                                            onEdit: () => _editSectionAuthor(
+                                              context,
+                                              current,
+                                              isCan: true,
+                                            ),
+                                          ),
                                       ],
                                     );
                                   },
@@ -582,6 +608,80 @@ class _ModelDetailScreenState extends State<ModelDetailScreen> {
         );
       },
     );
+  }
+
+  Future<void> _editSectionAuthor(
+    BuildContext context,
+    CarModel current, {
+    required bool isCan,
+  }) async {
+    final ctrl = TextEditingController(
+      text: isCan ? current.canBy : current.mainBy,
+    );
+    final updatedAuthor = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(isCan ? 'Автор раздела CAN' : 'Автор основных проводов'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            TextField(
+              controller: ctrl,
+              decoration: const InputDecoration(
+                labelText: 'Имя / логин (будет показано: by ...)',
+                hintText: 'Оставьте пустым, чтобы скрыть',
+                border: OutlineInputBorder(),
+                isDense: true,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              children: [
+                ActionChip(
+                  label: const Text('Admin'),
+                  onPressed: () => ctrl.text = 'Admin',
+                ),
+                ActionChip(
+                  label: const Text('Очистить'),
+                  onPressed: () => ctrl.clear(),
+                ),
+              ],
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
+            child: const Text('Сохранить'),
+          ),
+        ],
+      ),
+    );
+    ctrl.dispose();
+
+    if (updatedAuthor == null) return;
+    final nextCar = isCan
+        ? current.copyWith(
+            canBy: updatedAuthor,
+            updatedAtMillis: DateTime.now().millisecondsSinceEpoch,
+          )
+        : current.copyWith(
+            mainBy: updatedAuthor,
+            updatedAtMillis: DateTime.now().millisecondsSinceEpoch,
+          );
+    final err = await widget.appState.saveModel(nextCar);
+    if (!context.mounted) return;
+    if (err != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(err)),
+      );
+    }
   }
 
   Future<void> _confirmDelete(BuildContext context, CarModel current) async {
@@ -1729,6 +1829,69 @@ class _CanLocationsCard extends StatelessWidget {
                 ),
             ],
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SectionAuthorBadge extends StatelessWidget {
+  final String author;
+  final bool isAdmin;
+  final VoidCallback onEdit;
+
+  const _SectionAuthorBadge({
+    required this.author,
+    required this.isAdmin,
+    required this.onEdit,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final hasAuthor = author.trim().isNotEmpty;
+    if (!hasAuthor && !isAdmin) return const SizedBox.shrink();
+
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: Align(
+        alignment: Alignment.centerRight,
+        child: InkWell(
+          onTap: isAdmin ? onEdit : null,
+          borderRadius: BorderRadius.circular(999),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            decoration: BoxDecoration(
+              color: colors.surfaceContainerHigh.withValues(alpha: 0.7),
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(
+                color: colors.outlineVariant.withValues(alpha: 0.4),
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  hasAuthor ? 'by ${author.trim()}' : '+ Указать автора',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: hasAuthor
+                        ? colors.onSurfaceVariant
+                        : colors.primary,
+                  ),
+                ),
+                if (isAdmin) ...[
+                  const SizedBox(width: 5),
+                  Icon(
+                    Icons.edit_outlined,
+                    size: 13,
+                    color: colors.onSurfaceVariant,
+                  ),
+                ],
+              ],
+            ),
+          ),
         ),
       ),
     );

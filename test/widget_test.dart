@@ -382,4 +382,33 @@ void main() {
     expect(calculateDiscountPercent(90, 1.5), 50); // capped at 50%
     expect(calculateDiscountPercent(10, 0), 0);
   });
+
+  test('applySectionAttribution updates only edited sections (last edit wins)',
+      () {
+    final initial = CarModel.fromMap({
+      'brand': 'Kia',
+      'model': 'Rio',
+      'wires': {
+        'plus': {'raw': 'красный'},
+      },
+    });
+    final byUser = applySectionAttribution(initial, authorLabel: 'master_1');
+    expect(byUser.mainBy, 'master_1');
+    expect(byUser.canBy, '');
+
+    final canEdited = CarModel.fromMap({
+      ...byUser.toCacheJson(),
+      'canWires': {
+        'canH': {'raw': 'синий'},
+        'canL': {'raw': 'белый'},
+      },
+    });
+    final byAdminCan = applySectionAttribution(
+      canEdited,
+      authorLabel: 'Admin',
+      previous: byUser,
+    );
+    expect(byAdminCan.mainBy, 'master_1');
+    expect(byAdminCan.canBy, 'Admin');
+  });
 }

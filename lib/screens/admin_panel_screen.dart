@@ -1577,16 +1577,12 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                                         ),
                                         const SizedBox(width: 6),
                                         FilledButton(
-                                          onPressed: () async {
-                                            await widget.appState.authService
-                                                .approvePendingChange(
-                                              change: req,
-                                              adminLogin: actor?.login ?? '',
-                                            );
-                                            await widget.appState
-                                                .syncNow(silent: true);
-                                            await _loadAll();
-                                          },
+                                          onPressed: () =>
+                                              _showApprovePointsDialog(
+                                            req: req,
+                                            existing: existing,
+                                            actorLogin: actor?.login ?? '',
+                                          ),
                                           child: const Text('Одобрить'),
                                         ),
                                       ],
@@ -1921,16 +1917,16 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
             (id: 'all', label: 'Все месяцы'),
             ...sortedMonths.map((m) => (id: m, label: _formatMonthLabel(m))),
           ],
-          selectedFilter: _contribMonth,
-          onFilterSelected: (v) => setState(() => _contribMonth = v),
+          activeFilter: _contribMonth,
+          onFilterChanged: (v) => setState(() => _contribMonth = v),
           sorts: const [
             (id: 'points_desc', label: 'Больше очков'),
             (id: 'count_desc', label: 'Больше авто'),
             (id: 'recent', label: 'Недавние'),
             (id: 'login_asc', label: 'По логину'),
           ],
-          selectedSort: _contribSort,
-          onSortSelected: (v) => setState(() => _contribSort = v),
+          activeSort: _contribSort,
+          onSortChanged: (v) => setState(() => _contribSort = v),
         ),
         Expanded(
           child: rows.isEmpty
@@ -1979,6 +1975,89 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
         ),
       ],
     );
+  }
+
+  Future<void> _showApprovePointsDialog({
+    required PendingChange req,
+    required CarModel? existing,
+    required String actorLogin,
+  }) async {
+    final autoTier = evaluateCarContribution(req.car);
+    final ptsCtrl = TextEditingController(text: '${autoTier.points}');
+    final proposerUser = _users.where(
+      (u) => u.login.toLowerCase() == req.proposedBy.trim().toLowerCase(),
+    );
+    final isProposerAdmin =
+        proposerUser.isNotEmpty && proposerUser.first.isAdminOrAbove;
+    final authorLabel = isProposerAdmin ? 'Admin' : req.proposedBy.trim();
+
+    final confirmedPoints = await showDialog<int>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Одобрить заявку'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              req.car.displayTitle,
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Автор: ${authorLabel.isEmpty ? '—' : authorLabel} • Автооценка: ${autoTier.points} очк. (${autoTier.label})',
+              style: Theme.of(ctx).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: ptsCtrl,
+              keyboardType: TextInputType.number,
+              decoration: const InputDecoration(
+                labelText: 'Начислить баллов',
+                border: OutlineInputBorder(),
+                isDense: true,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              children: [0, 1, 2, 3, 5].map((p) {
+                return ActionChip(
+                  label: Text('$p'),
+                  onPressed: () => ptsCtrl.text = '$p',
+                );
+              }).toList(),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () {
+              final val = int.tryParse(ptsCtrl.text.trim());
+              if (val == null || val < 0) return;
+              Navigator.pop(ctx, val);
+            },
+            child: const Text('Подтвердить'),
+          ),
+        ],
+      ),
+    );
+    ptsCtrl.dispose();
+
+    if (confirmedPoints == null) return;
+    await widget.appState.authService.approvePendingChange(
+      change: req,
+      adminLogin: actorLogin,
+      existingCar: existing,
+      overridePoints: confirmedPoints,
+      authorLabel: authorLabel,
+    );
+    await widget.appState.syncNow(silent: true);
+    await _loadAll();
   }
 
   Future<void> _showQuickEditKDialog() async {

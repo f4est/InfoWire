@@ -46,6 +46,8 @@ class _ModelFormScreenState extends State<ModelFormScreen> {
   late final TextEditingController _canMinusCtrl;
 
   late final TextEditingController _notesCtrl;
+  late final TextEditingController _mainByCtrl;
+  late final TextEditingController _canByCtrl;
 
   // Per-wire photos + multi main photos
   final Map<String, String> _wirePhotos = {};
@@ -93,6 +95,8 @@ class _ModelFormScreenState extends State<ModelFormScreen> {
       _mainPhotoUrl = c.mainPhotoUrl;
     }
     _notesCtrl = TextEditingController(text: c?.notes ?? '');
+    _mainByCtrl = TextEditingController(text: c?.mainBy ?? '');
+    _canByCtrl = TextEditingController(text: c?.canBy ?? '');
   }
 
   @override
@@ -111,6 +115,8 @@ class _ModelFormScreenState extends State<ModelFormScreen> {
     _canPlusCtrl.dispose();
     _canMinusCtrl.dispose();
     _notesCtrl.dispose();
+    _mainByCtrl.dispose();
+    _canByCtrl.dispose();
     super.dispose();
   }
 
@@ -261,6 +267,8 @@ class _ModelFormScreenState extends State<ModelFormScreen> {
       notes: _notesCtrl.text.trim(),
       isManuallyEdited: true,
       source: widget.existingCar?.source ?? 'app',
+      mainBy: _mainByCtrl.text.trim(),
+      canBy: _canByCtrl.text.trim(),
       createdAtMillis: widget.existingCar?.createdAtMillis ??
           DateTime.now().millisecondsSinceEpoch,
       updatedAtMillis: DateTime.now().millisecondsSinceEpoch,
@@ -656,6 +664,28 @@ class _ModelFormScreenState extends State<ModelFormScreen> {
                 border: OutlineInputBorder(),
               ),
             ),
+            if (widget.appState.currentUser?.isAdminOrAbove ?? false) ...[
+              const SizedBox(height: 12),
+              TextFormField(
+                controller: _mainByCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Автор основных проводов (by ...)',
+                  hintText: 'Например: Admin или логин',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextFormField(
+                controller: _canByCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Автор CAN (by ...)',
+                  hintText: 'Например: Admin или логин',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+              ),
+            ],
             const SizedBox(height: 20),
             FilledButton.icon(
               onPressed: (_isSaving || _uploadingKey != null) ? null : _save,

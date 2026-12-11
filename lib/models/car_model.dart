@@ -85,6 +85,8 @@ class CarModel {
   final String notes;
   final bool isManuallyEdited;
   final String source;
+  final String mainBy;
+  final String canBy;
   final int createdAtMillis;
   final int updatedAtMillis;
 
@@ -135,9 +137,50 @@ class CarModel {
     required this.notes,
     required this.isManuallyEdited,
     required this.source,
+    this.mainBy = '',
+    this.canBy = '',
     this.createdAtMillis = 0,
     required this.updatedAtMillis,
   });
+
+  CarModel copyWith({
+    String? mainBy,
+    String? canBy,
+    int? updatedAtMillis,
+  }) {
+    return CarModel(
+      docId: docId,
+      normalizedKey: normalizedKey,
+      brand: brand,
+      brandNormalized: brandNormalized,
+      model: model,
+      modelNormalized: modelNormalized,
+      modelRaw: modelRaw,
+      year: year,
+      yearNormalized: yearNormalized,
+      starter: starter,
+      fuelPump: fuelPump,
+      ignition: ignition,
+      plus: plus,
+      minus: minus,
+      canH: canH,
+      canL: canL,
+      canPlus: canPlus,
+      canMinus: canMinus,
+      side: side,
+      starlineSections: starlineSections,
+      photoUrl: photoUrl,
+      photos: photos,
+      autoPhotoUrl: autoPhotoUrl,
+      notes: notes,
+      isManuallyEdited: isManuallyEdited,
+      source: source,
+      mainBy: mainBy ?? this.mainBy,
+      canBy: canBy ?? this.canBy,
+      createdAtMillis: createdAtMillis,
+      updatedAtMillis: updatedAtMillis ?? this.updatedAtMillis,
+    );
+  }
 
   List<String> get userPhotos {
     final list = <String>[];
@@ -317,6 +360,8 @@ class CarModel {
       notes: (map['notes'] ?? '').toString(),
       isManuallyEdited: map['isManuallyEdited'] == true,
       source: (map['source'] ?? 'app').toString(),
+      mainBy: (map['mainBy'] ?? '').toString().trim(),
+      canBy: (map['canBy'] ?? '').toString().trim(),
       createdAtMillis: createdMillis > 0 ? createdMillis : updatedMillis,
       updatedAtMillis: updatedMillis,
     );
@@ -353,6 +398,8 @@ class CarModel {
         'notes': notes,
         'isManuallyEdited': isManuallyEdited,
         'source': source,
+        'mainBy': mainBy.trim(),
+        'canBy': canBy.trim(),
         'createdAtMillis': createdAtMillis,
         'updatedAtMillis': updatedAtMillis,
       };
@@ -388,6 +435,8 @@ class CarModel {
         'notes': notes,
         'isManuallyEdited': isManuallyEdited,
         'source': source,
+        'mainBy': mainBy.trim(),
+        'canBy': canBy.trim(),
       };
 }
 

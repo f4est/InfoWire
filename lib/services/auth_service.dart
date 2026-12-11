@@ -657,25 +657,37 @@ class AuthService {
   Future<void> approvePendingChange({
     required PendingChange change,
     required String adminLogin,
+    CarModel? existingCar,
     int? overridePoints,
+    String? authorLabel,
   }) async {
     final db = FirebaseFirestore.instance;
-    final carPayload = change.car.toFirestoreMap()
+    final effectiveAuthor = (authorLabel != null && authorLabel.trim().isNotEmpty)
+        ? authorLabel.trim()
+        : (change.proposedBy.trim().isNotEmpty ? change.proposedBy.trim() : 'Admin');
+    final attributedCar = applySectionAttribution(
+      change.car,
+      authorLabel: effectiveAuthor,
+      previous: existingCar,
+    );
+
+    final carPayload = attributedCar.toFirestoreMap()
       ..['updatedAt'] = FieldValue.serverTimestamp()
       ..['approvedBy'] = adminLogin;
 
     final autoTier = evaluateCarContribution(change.car);
-    final points = (overridePoints != null && overridePoints > 0)
-        ? overridePoints
-        : autoTier.points;
-    final tier = overridePoints != null && overridePoints > 0
+    final points =
+        (overridePoints != null && overridePoints >= 0)
+            ? overridePoints
+            : autoTier.points;
+    final tier = (overridePoints != null && overridePoints >= 0)
         ? ContributionTier.fromPoints(points)
         : autoTier;
     final nowMillis = DateTime.now().millisecondsSinceEpoch;
 
     await db
         .collection(_carCollection)
-        .doc(change.car.docId)
+        .doc(attributedCar.docId)
         .set(carPayload, SetOptions(merge: true));
 
     await db.collection(_pendingCollection).doc(change.id).set(
