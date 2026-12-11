@@ -4,16 +4,28 @@ on:
   # Triggered on schedule by external cron (cron-job.org) or manually
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   compress:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: sync
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Checkout or initialize media branch
+        shell: bash
+        run: |
+          if git ls-remote --exit-code --heads origin media >/dev/null 2>&1; then
+            git clone --depth=1 --branch media "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" media_repo
+          else
+            mkdir -p media_repo
+            cd media_repo
+            git init -b media
+            git remote add origin "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git"
+          fi
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -21,13 +33,36 @@ jobs:
           node-version: '22'
 
       - name: Install dependencies
+        working-directory: sync
         run: npm install --no-audit --no-fund
 
-      - name: Recompress existing Cloudinary images
+      - name: Recompress and archive Cloudinary images to media branch
+        working-directory: sync
         env:
           FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
           CLOUDINARY_CLOUD_NAME: ${{ secrets.CLOUDINARY_CLOUD_NAME || 'ugo29luh' }}
           CLOUDINARY_UPLOAD_PRESET: ${{ secrets.CLOUDINARY_UPLOAD_PRESET || 'infowire_unsigned' }}
           CLOUDINARY_API_KEY: ${{ secrets.CLOUDINARY_API_KEY }}
           CLOUDINARY_API_SECRET: ${{ secrets.CLOUDINARY_API_SECRET }}
+          MEDIA_OUTPUT_DIR: ${{ github.workspace }}/media_repo
+          MEDIA_CDN_BASE: https://cdn.jsdelivr.net/gh/${{ github.repository }}@media
         run: npm run compress-cloudinary
+
+      - name: Push archived WebP images to media branch
+        shell: bash
+        working-directory: media_repo
+        run: |
+          if [ -n "$(git status --porcelain)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add -A
+            git commit -m "Archive compressed WebP uploads from Cloudinary"
+            for i in 1 2 3; do
+              git pull --rebase --autostash origin media || true
+              git push -u origin media && exit 0
+              sleep 5
+            done
+            exit 1
+          else
+            echo "No new archived media files to push."
+          fi

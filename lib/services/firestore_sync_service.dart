@@ -12,11 +12,15 @@ class SyncResult {
   final List<CarModel> models;
   final int updatedCount;
   final String? error;
+  final List<TrackerGuide>? trackers;
+  final Map<String, String>? brandLogos;
 
   const SyncResult({
     required this.models,
     required this.updatedCount,
     this.error,
+    this.trackers,
+    this.brandLogos,
   });
 }
 
@@ -89,16 +93,28 @@ class FirestoreSyncService {
           for (final m in currentModels) m.docId: m,
       };
 
-      // When initial cache is empty/incomplete (or forceFull), load the free jsDelivr CDN
-      // snapshot first (0 Firestore reads for 3300+ cars) and only fetch deltas!
-      if (lastSync == 0 || currentModels.length < 20) {
+      // Load the free CDN snapshot when cache is empty, incomplete, forceFull,
+      // or older than 20 hours so partial caches self-heal automatically.
+      final nowMs = DateTime.now().millisecondsSinceEpoch;
+      final isStale = lastSync > 0 &&
+          (nowMs - lastSync) > const Duration(hours: 20).inMilliseconds;
+      List<TrackerGuide>? bundleTrackers;
+      Map<String, String>? bundleLogos;
+
+      if (lastSync == 0 || currentModels.length < 20 || forceFull || isStale) {
         final bundle = await _tryLoadCdnBundle();
         if (bundle != null && bundle.models.isNotEmpty) {
-          for (final m in bundle.models) {
-            baseMap[m.docId] = m;
-          }
-          if (bundle.generatedAtMillis > 0) {
-            lastSync = bundle.generatedAtMillis;
+          if (bundle.generatedAtMillis > lastSync ||
+              bundle.models.length > baseMap.length ||
+              forceFull) {
+            for (final m in bundle.models) {
+              baseMap[m.docId] = m;
+            }
+            if (bundle.generatedAtMillis > lastSync) {
+              lastSync = bundle.generatedAtMillis;
+            }
+            bundleTrackers = bundle.trackers;
+            bundleLogos = bundle.brandLogos;
           }
         }
       }
@@ -119,7 +135,12 @@ class FirestoreSyncService {
         await _cache.setLastSyncMillis(
           lastSync > 0 ? lastSync : DateTime.now().millisecondsSinceEpoch,
         );
-        return SyncResult(models: list, updatedCount: 0);
+        return SyncResult(
+          models: list,
+          updatedCount: 0,
+          trackers: bundleTrackers,
+          brandLogos: bundleLogos,
+        );
       }
 
       int maxUpdated = lastSync;
@@ -145,7 +166,12 @@ class FirestoreSyncService {
         maxUpdated > 0 ? maxUpdated : DateTime.now().millisecondsSinceEpoch,
       );
 
-      return SyncResult(models: merged, updatedCount: snapshot.docs.length);
+      return SyncResult(
+        models: merged,
+        updatedCount: snapshot.docs.length,
+        trackers: bundleTrackers,
+        brandLogos: bundleLogos,
+      );
     } catch (e) {
       return SyncResult(
         models: currentModels,
@@ -273,8 +299,13 @@ class FirestoreSyncService {
   static const _cdnBundleUrl =
       'https://cdn.jsdelivr.net/gh/f4est/InfoWire@media/cars_bundle.json';
 
-  Future<({List<CarModel> models, int generatedAtMillis})?>
-      _tryLoadCdnBundle() async {
+  Future<
+      ({
+        List<CarModel> models,
+        List<TrackerGuide> trackers,
+        Map<String, String> brandLogos,
+        int generatedAtMillis,
+      })?> _tryLoadCdnBundle() async {
     for (final url in [_rawBundleUrl, _cdnBundleUrl]) {
       try {
         final res = await http
@@ -290,9 +321,12 @@ class FirestoreSyncService {
   }
 }
 
-({List<CarModel> models, int generatedAtMillis})? _parseCdnBundleIsolate(
-  String body,
-) {
+({
+  List<CarModel> models,
+  List<TrackerGuide> trackers,
+  Map<String, String> brandLogos,
+  int generatedAtMillis,
+})? _parseCdnBundleIsolate(String body) {
   final decoded = jsonDecode(body);
   if (decoded is! Map) return null;
   final rawModels = decoded['models'];
@@ -304,5 +338,28 @@ class FirestoreSyncService {
       .whereType<Map>()
       .map((m) => CarModel.fromMap(Map<String, dynamic>.from(m)))
       .toList();
-  return (models: models, generatedAtMillis: genMs);
+
+  final rawTrackers = decoded['trackers'];
+  final trackers = rawTrackers is List
+      ? rawTrackers
+          .whereType<Map>()
+          .map((t) => TrackerGuide.fromMap(Map<String, dynamic>.from(t)))
+          .toList()
+      : <TrackerGuide>[];
+
+  final rawLogos = decoded['brandLogos'];
+  final brandLogos = <String, String>{};
+  if (rawLogos is Map) {
+    for (final e in rawLogos.entries) {
+      final v = e.value.toString().trim();
+      if (v.isNotEmpty) brandLogos[e.key.toString()] = v;
+    }
+  }
+
+  return (
+    models: models,
+    trackers: trackers,
+    brandLogos: brandLogos,
+    generatedAtMillis: genMs,
+  );
 }

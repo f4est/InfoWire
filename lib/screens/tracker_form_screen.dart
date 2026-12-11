@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
+import '../models/car_model.dart';
 import '../models/tracker_guide.dart';
 import '../services/cloudinary_service.dart';
 import '../state/app_state.dart';
@@ -28,6 +29,11 @@ class _TrackerFormScreenState extends State<TrackerFormScreen> {
 
   late final TextEditingController _titleCtrl;
   late final TextEditingController _descCtrl;
+  late final TextEditingController _plusCtrl;
+  late final TextEditingController _minusCtrl;
+  late final TextEditingController _ignCtrl;
+  late final TextEditingController _outCtrl;
+  final Map<String, String> _wirePhotos = {};
   late final List<String> _photos;
 
   bool _isUploadingPhoto = false;
@@ -39,6 +45,16 @@ class _TrackerFormScreenState extends State<TrackerFormScreen> {
     final g = widget.existingGuide;
     _titleCtrl = TextEditingController(text: g?.title ?? '');
     _descCtrl = TextEditingController(text: g?.description ?? '');
+    _plusCtrl = TextEditingController(text: g?.plus.raw ?? '');
+    _minusCtrl = TextEditingController(text: g?.minus.raw ?? '');
+    _ignCtrl = TextEditingController(text: g?.ign.raw ?? '');
+    _outCtrl = TextEditingController(text: g?.out.raw ?? '');
+    if (g != null) {
+      _wirePhotos['plus'] = g.plus.photoUrl;
+      _wirePhotos['minus'] = g.minus.photoUrl;
+      _wirePhotos['ign'] = g.ign.photoUrl;
+      _wirePhotos['out'] = g.out.photoUrl;
+    }
     _photos = List<String>.from(g?.photos ?? const []);
   }
 
@@ -46,6 +62,10 @@ class _TrackerFormScreenState extends State<TrackerFormScreen> {
   void dispose() {
     _titleCtrl.dispose();
     _descCtrl.dispose();
+    _plusCtrl.dispose();
+    _minusCtrl.dispose();
+    _ignCtrl.dispose();
+    _outCtrl.dispose();
     super.dispose();
   }
 
@@ -88,6 +108,41 @@ class _TrackerFormScreenState extends State<TrackerFormScreen> {
     }
   }
 
+  Future<void> _pickWirePhoto(String wireKey) async {
+    final picked = await _picker.pickImage(
+      source: ImageSource.gallery,
+      maxWidth: 1280,
+      maxHeight: 1280,
+      imageQuality: 85,
+    );
+    if (picked == null || !mounted) return;
+    final edited = await Navigator.push<File>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => PhotoEditorScreen(sourceFile: File(picked.path)),
+      ),
+    );
+    if (edited == null) return;
+    setState(() => _isUploadingPhoto = true);
+    try {
+      final cfg = await widget.appState.cacheService.getCloudinaryConfig();
+      final url = await _cloudinary.compressAndUpload(
+        sourceFile: edited,
+        cloudName: cfg.cloudName,
+        uploadPreset: cfg.uploadPreset,
+      );
+      if (!mounted) return;
+      setState(() => _wirePhotos[wireKey] = url);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Ошибка загрузки: $e')),
+      );
+    } finally {
+      if (mounted) setState(() => _isUploadingPhoto = false);
+    }
+  }
+
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
 
@@ -97,6 +152,22 @@ class _TrackerFormScreenState extends State<TrackerFormScreen> {
       id: widget.existingGuide?.id ?? 'trk_$now',
       title: _titleCtrl.text.trim(),
       description: _descCtrl.text.trim(),
+      plus: WireField.fromRaw(
+        _plusCtrl.text,
+        photoUrl: _wirePhotos['plus'] ?? '',
+      ),
+      minus: WireField.fromRaw(
+        _minusCtrl.text,
+        photoUrl: _wirePhotos['minus'] ?? '',
+      ),
+      ign: WireField.fromRaw(
+        _ignCtrl.text,
+        photoUrl: _wirePhotos['ign'] ?? '',
+      ),
+      out: WireField.fromRaw(
+        _outCtrl.text,
+        photoUrl: _wirePhotos['out'] ?? '',
+      ),
       photos: List<String>.from(_photos),
       createdAtMillis: widget.existingGuide?.createdAtMillis ?? now,
       updatedAtMillis: now,
@@ -138,15 +209,55 @@ class _TrackerFormScreenState extends State<TrackerFormScreen> {
             const SizedBox(height: 12),
             TextFormField(
               controller: _descCtrl,
-              maxLines: 8,
-              minLines: 4,
+              maxLines: 6,
+              minLines: 3,
               decoration: const InputDecoration(
-                labelText: 'Инструкция, SMS-команды, распиновка',
+                labelText: 'Инструкция, SMS-команды, описание',
                 alignLabelWithHint: true,
                 border: OutlineInputBorder(),
               ),
             ),
-            const SizedBox(height: 16),
+            const SizedBox(height: 14),
+            Text(
+              'Распиновка (цвет и провод)',
+              style: Theme.of(context).textTheme.labelLarge,
+            ),
+            const SizedBox(height: 8),
+            for (final w in [
+              (key: 'plus', label: 'Плюс (+)', ctrl: _plusCtrl),
+              (key: 'minus', label: 'Минус (-)', ctrl: _minusCtrl),
+              (key: 'ign', label: 'IGN (Зажигание)', ctrl: _ignCtrl),
+              (key: 'out', label: 'OUT (Выход / блок.)', ctrl: _outCtrl),
+            ]) ...[
+              Row(
+                children: [
+                  Expanded(
+                    child: TextFormField(
+                      controller: w.ctrl,
+                      decoration: InputDecoration(
+                        labelText: w.label,
+                        hintText: 'Например: Красный (пин 1)',
+                        border: const OutlineInputBorder(),
+                        isDense: true,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  IconButton.outlined(
+                    tooltip: 'Фото распиновки',
+                    onPressed:
+                        _isUploadingPhoto ? null : () => _pickWirePhoto(w.key),
+                    icon: Icon(
+                      (_wirePhotos[w.key] ?? '').isNotEmpty
+                          ? Icons.photo_camera
+                          : Icons.add_a_photo_outlined,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+            ],
+            const SizedBox(height: 8),
             Text(
               'Фотографии (${_photos.length})',
               style: Theme.of(context).textTheme.labelLarge,

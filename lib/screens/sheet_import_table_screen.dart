@@ -56,7 +56,9 @@ class SheetImportTableScreen extends StatefulWidget {
 }
 
 class _SheetImportTableScreenState extends State<SheetImportTableScreen> {
-  static const _previewUrl =
+  static const _rawPreviewUrl =
+      'https://raw.githubusercontent.com/f4est/InfoWire/media/sheet_preview.json';
+  static const _cdnPreviewUrl =
       'https://cdn.jsdelivr.net/gh/f4est/InfoWire@media/sheet_preview.json';
 
   bool _loading = true;
@@ -66,6 +68,7 @@ class _SheetImportTableScreenState extends State<SheetImportTableScreen> {
 
   List<_SheetPreviewRow> _rows = [];
   Set<String> _ignoredDocIds = {};
+  Set<String> _ignoredBrands = {};
   bool _importStarter = true;
   bool _importFuelPump = true;
   bool _importIgnition = true;
@@ -102,24 +105,34 @@ class _SheetImportTableScreenState extends State<SheetImportTableScreen> {
               .where((e) => e.isNotEmpty)
               .toSet()
           : <String>{};
+      _ignoredBrands = (cfg['ignoredBrands'] is List)
+          ? (cfg['ignoredBrands'] as List)
+              .map((e) => normalizeText(e.toString()))
+              .where((e) => e.isNotEmpty)
+              .toSet()
+          : <String>{};
 
       List<_SheetPreviewRow> loadedRows = [];
-      try {
-        final res = await http
-            .get(Uri.parse(_previewUrl))
-            .timeout(const Duration(seconds: 8));
-        if (res.statusCode == 200 && res.body.isNotEmpty) {
-          final decoded = jsonDecode(res.body);
-          if (decoded is Map && decoded['rows'] is List) {
-            loadedRows = (decoded['rows'] as List)
-                .whereType<Map>()
-                .map(
-                  (m) => _SheetPreviewRow.fromMap(Map<String, dynamic>.from(m)),
-                )
-                .toList();
+      for (final url in [_rawPreviewUrl, _cdnPreviewUrl]) {
+        try {
+          final res = await http
+              .get(Uri.parse(url))
+              .timeout(const Duration(seconds: 8));
+          if (res.statusCode == 200 && res.body.isNotEmpty) {
+            final decoded = jsonDecode(res.body);
+            if (decoded is Map && decoded['rows'] is List) {
+              loadedRows = (decoded['rows'] as List)
+                  .whereType<Map>()
+                  .map(
+                    (m) =>
+                        _SheetPreviewRow.fromMap(Map<String, dynamic>.from(m)),
+                  )
+                  .toList();
+              if (loadedRows.isNotEmpty) break;
+            }
           }
-        }
-      } catch (_) {}
+        } catch (_) {}
+      }
 
       // Fallback to local Google Sheet / manual models if sheet_preview.json not yet generated
       if (loadedRows.isEmpty) {
@@ -165,6 +178,7 @@ class _SheetImportTableScreenState extends State<SheetImportTableScreen> {
         'importSide': _importSide,
         'onlyFillEmpty': _onlyFillEmpty,
         'ignoredDocIds': _ignoredDocIds.toList(),
+        'ignoredBrands': _ignoredBrands.toList(),
         'updatedAt': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true));
 
@@ -191,12 +205,71 @@ class _SheetImportTableScreenState extends State<SheetImportTableScreen> {
     }
   }
 
+  Future<void> _openBrandsFilterDialog() async {
+    final brands = _rows
+        .map((r) => r.brand.trim())
+        .where((b) => b.isNotEmpty)
+        .toSet()
+        .toList()
+      ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    final temp = Set<String>.from(_ignoredBrands);
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          title: const Text('Марки для импорта'),
+          content: SizedBox(
+            width: 360,
+            height: 380,
+            child: ListView.builder(
+              itemCount: brands.length,
+              itemBuilder: (_, i) {
+                final b = brands[i];
+                final norm = normalizeText(b);
+                final included = !temp.contains(norm);
+                return CheckboxListTile(
+                  dense: true,
+                  title: Text(b),
+                  value: included,
+                  onChanged: (v) {
+                    setLocal(() {
+                      if (v == true) {
+                        temp.remove(norm);
+                      } else {
+                        temp.add(norm);
+                      }
+                    });
+                  },
+                );
+              },
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Отмена'),
+            ),
+            FilledButton(
+              onPressed: () {
+                setState(() => _ignoredBrands = temp);
+                Navigator.pop(ctx);
+              },
+              child: const Text('Применить'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final normQ = normalizeText(_query);
     final filtered = _rows.where((r) {
-      final isExcluded = _ignoredDocIds.contains(r.docId);
+      final isExcluded = _ignoredDocIds.contains(r.docId) ||
+          _ignoredBrands.contains(normalizeText(r.brand));
       if (_onlyExcluded && !isExcluded) return false;
       if (normQ.isEmpty) return true;
       final hay = normalizeText(
@@ -246,6 +319,16 @@ class _SheetImportTableScreenState extends State<SheetImportTableScreen> {
                         ),
                       ),
                       const SizedBox(width: 8),
+                      ActionChip(
+                        avatar: const Icon(Icons.directions_car_outlined, size: 16),
+                        label: Text(
+                          _ignoredBrands.isEmpty
+                              ? 'Марки'
+                              : 'Марки (-${_ignoredBrands.length})',
+                        ),
+                        onPressed: _rows.isEmpty ? null : _openBrandsFilterDialog,
+                      ),
+                      const SizedBox(width: 6),
                       FilterChip(
                         label: Text('Скрытые (${_ignoredDocIds.length})'),
                         selected: _onlyExcluded,
@@ -381,7 +464,9 @@ class _SheetImportTableScreenState extends State<SheetImportTableScreen> {
                               ],
                               rows: filtered.map((r) {
                                 final included =
-                                    !_ignoredDocIds.contains(r.docId);
+                                    !_ignoredDocIds.contains(r.docId) &&
+                                        !_ignoredBrands
+                                            .contains(normalizeText(r.brand));
                                 TextStyle? cellStyle(bool colEnabled) {
                                   if (!included || !colEnabled) {
                                     return TextStyle(

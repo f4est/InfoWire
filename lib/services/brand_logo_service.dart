@@ -69,7 +69,7 @@ class BrandLogoService {
     }
   }
 
-  Future<void> _saveCache(Map<String, String> map) async {
+  Future<void> saveCachedLogos(Map<String, String> map) async {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString(_prefsKey, jsonEncode(map));
@@ -86,7 +86,7 @@ class BrandLogoService {
           result[doc.id] = url;
         }
       }
-      await _saveCache(result);
+      await saveCachedLogos(result);
       return result;
     } catch (_) {
       return loadCachedLogos();
@@ -105,7 +105,7 @@ class BrandLogoService {
 
     final cached = await loadCachedLogos();
     cached[norm] = photoUrl.trim();
-    await _saveCache(cached);
+    await saveCachedLogos(cached);
   }
 
   /// Returns custom Firestore logo URL if present, otherwise a best-effort dataset URL.

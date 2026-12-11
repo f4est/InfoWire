@@ -5,7 +5,11 @@ import { google } from 'googleapis';
 import sharp from 'sharp';
 import { processMediaCleanupQueue } from './cloudinary_cleanup.mjs';
 import { exportCarsBundle, exportSheetPreview } from './export_bundle.mjs';
-import { parseSheetRows } from './parser.mjs';
+import {
+  normalizeText,
+  parseFieldWithRaw,
+  parseSheetRows,
+} from './parser.mjs';
 
 const DEFAULT_SHEET_ID = '1jLMBTDSfWqem3b1jXc0EQZnjwGkroBJp9j3HPztCTNc';
 const COLLECTION_NAME = 'car_models';
@@ -150,6 +154,86 @@ async function fetchSheetValues(serviceAccount, sheetId, range) {
   });
 
   return res.data.values || [];
+}
+
+async function syncTrackersTabIfPresent(serviceAccount, sheetId, db, nowTs) {
+  try {
+    const auth = new google.auth.GoogleAuth({
+      credentials: {
+        client_email: serviceAccount.client_email,
+        private_key: serviceAccount.private_key,
+      },
+      scopes: ['https://www.googleapis.com/auth/spreadsheets.readonly'],
+    });
+    const sheets = google.sheets({ version: 'v4', auth });
+    const meta = await sheets.spreadsheets.get({
+      spreadsheetId: sheetId,
+      fields: 'sheets.properties.title',
+    });
+    const trackerSheet = (meta.data.sheets || []).find((s) => {
+      const t = normalizeText(s.properties?.title || '');
+      return t === 'трекеры' || t === 'trackers' || t.includes('трекер');
+    });
+    const title = trackerSheet?.properties?.title;
+    if (!title) return;
+
+    const res = await sheets.spreadsheets.values.get({
+      spreadsheetId: sheetId,
+      range: `'${title.replace(/'/g, "''")}'!A1:Z1000`,
+    });
+    const rows = res.data.values || [];
+    if (rows.length < 2) return;
+
+    const header = rows[0].map((c) => normalizeText(c));
+    const colOf = (keys) => header.findIndex((h) => keys.some((k) => h.includes(k)));
+    const cModel = colOf(['модел', 'трекер', 'назван', 'model', 'title']);
+    const cPlus = colOf(['плюс', 'plus', '+']);
+    const cMinus = colOf(['минус', 'minus', 'gnd', '-']);
+    const cIgn = colOf(['ign', 'зажиг']);
+    const cOut = colOf(['out', 'выход', 'блок']);
+    const cDesc = colOf(['описан', 'инструкц', 'замет', 'sms', 'desc']);
+    if (cModel < 0) return;
+
+    const existingSnap = await db.collection('tracker_guides').get();
+    const existingById = new Map(existingSnap.docs.map((d) => [d.id, d.data()]));
+
+    const batch = db.batch();
+    let count = 0;
+    for (let i = 1; i < rows.length; i++) {
+      const r = rows[i] || [];
+      const name = String(r[cModel] || '').trim();
+      if (!name) continue;
+      const id = `trk_${normalizeText(name).replace(/[^a-zа-я0-9]+/gi, '_')}`;
+      const cur = existingById.get(id) || {};
+      const mergeWire = (key, idx) => {
+        const raw = idx >= 0 ? String(r[idx] || '').trim() : '';
+        const old = cur.wires?.[key] || {};
+        if (!raw && old.raw) return old;
+        return parseFieldWithRaw(raw, old.photoUrl || '');
+      };
+      const payload = {
+        id,
+        title: name,
+        description: cDesc >= 0 ? String(r[cDesc] || '').trim() : (cur.description || ''),
+        wires: {
+          plus: mergeWire('plus', cPlus),
+          minus: mergeWire('minus', cMinus),
+          ign: mergeWire('ign', cIgn),
+          out: mergeWire('out', cOut),
+        },
+        photos: Array.isArray(cur.photos) ? cur.photos : [],
+        updatedAt: nowTs,
+      };
+      batch.set(db.collection('tracker_guides').doc(id), payload, { merge: true });
+      count++;
+    }
+    if (count > 0) {
+      await batch.commit();
+      console.log(`Synced ${count} trackers from sheet tab "${title}".`);
+    }
+  } catch (err) {
+    console.warn('Trackers tab sync skipped:', err?.message || err);
+  }
 }
 
 async function main() {
@@ -415,6 +499,7 @@ async function main() {
     );
 
     await exportSheetPreview(mediaOutputDir, allParsed);
+    await syncTrackersTabIfPresent(googleCreds, sheetId, db, nowTs);
     await exportCarsBundle(db, mediaOutputDir);
     await processMediaCleanupQueue(db);
   } catch (err) {

@@ -5,6 +5,7 @@ import '../l10n/app_strings.dart';
 import '../models/app_user.dart';
 import '../models/car_model.dart';
 import '../models/tracker_guide.dart';
+import '../services/app_update_service.dart';
 import '../services/auth_service.dart';
 import '../services/brand_logo_service.dart';
 import '../services/firestore_sync_service.dart';
@@ -35,6 +36,14 @@ class AppState extends ChangeNotifier {
   final FirestoreSyncService syncService;
   final BrandLogoService brandLogoService = BrandLogoService();
   final AuthService authService = AuthService();
+  final AppUpdateService _updateService = AppUpdateService();
+
+  AppReleaseInfo? _availableUpdate;
+  bool _updateDismissed = false;
+  bool _isDownloadingUpdate = false;
+  double _updateDownloadProgress = 0.0;
+  String? _updateError;
+  int _lastUpdateCheckMillis = 0;
 
   AppUser? _currentUser;
   bool _isAuthChecking = true;
@@ -42,8 +51,6 @@ class AppState extends ChangeNotifier {
 
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _pendingSub;
   StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _modelsSub;
-  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _trackersSub;
-  StreamSubscription<QuerySnapshot<Map<String, dynamic>>>? _logosSub;
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _userSub;
   StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _settingsSub;
   String _listeningLogin = '';
@@ -154,6 +161,13 @@ class AppState extends ChangeNotifier {
   int get lastSyncMillis => _lastSyncMillis;
   String? get lastSyncError => _lastSyncError;
 
+  AppReleaseInfo? get availableUpdate => _availableUpdate;
+  bool get showUpdateBanner =>
+      _availableUpdate != null && _availableUpdate!.hasUpdate && !_updateDismissed;
+  bool get isDownloadingUpdate => _isDownloadingUpdate;
+  double get updateDownloadProgress => _updateDownloadProgress;
+  String? get updateError => _updateError;
+
   int get activeFilterCount {
     int count = 0;
     if (_selectedBrands.isNotEmpty) count++;
@@ -242,6 +256,55 @@ class AppState extends ChangeNotifier {
     }
     if (_currentUser != null && syncService.isFirebaseReady) {
       _startRealtimeListeners();
+    }
+    unawaited(checkForAppUpdate(silent: true));
+  }
+
+  Future<void> checkForAppUpdate({bool silent = true}) async {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (silent && now - _lastUpdateCheckMillis < const Duration(hours: 2).inMilliseconds) {
+      return;
+    }
+    _lastUpdateCheckMillis = now;
+    try {
+      final info = await _updateService.checkForUpdate(
+        LocalCacheService.defaultGithubRepo,
+      );
+      _availableUpdate = info;
+      if (info.hasUpdate) {
+        _updateDismissed = false;
+      }
+      notifyListeners();
+    } catch (_) {
+      // Ignore background update check errors
+    }
+  }
+
+  void dismissUpdateBanner() {
+    _updateDismissed = true;
+    notifyListeners();
+  }
+
+  Future<void> startOneTapUpdate() async {
+    final info = _availableUpdate;
+    if (info == null || !info.hasUpdate || _isDownloadingUpdate) return;
+    _isDownloadingUpdate = true;
+    _updateDownloadProgress = 0.0;
+    _updateError = null;
+    notifyListeners();
+    try {
+      await _updateService.downloadAndInstallApk(
+        apkUrl: info.apkDownloadUrl,
+        onProgress: (p) {
+          _updateDownloadProgress = p;
+          notifyListeners();
+        },
+      );
+    } catch (e) {
+      _updateError = 'Ошибка обновления: $e';
+    } finally {
+      _isDownloadingUpdate = false;
+      notifyListeners();
     }
   }
 
@@ -386,8 +449,19 @@ class AppState extends ChangeNotifier {
           _pendingCount = 0;
         }
       }
-      if (!_isOffline) {
+      if (result.brandLogos != null && result.brandLogos!.isNotEmpty) {
+        _brandLogos = result.brandLogos!;
+        await brandLogoService.saveCachedLogos(_brandLogos);
+      } else if (!_isOffline && (forceFull || _brandLogos.isEmpty)) {
         _brandLogos = await brandLogoService.fetchFromFirestore();
+      }
+      if (result.trackers != null && result.trackers!.isNotEmpty) {
+        _trackerGuides = List<TrackerGuide>.from(result.trackers!)
+          ..sort(
+            (a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()),
+          );
+        await cacheService.saveCachedTrackers(_trackerGuides);
+      } else if (!_isOffline && (forceFull || _trackerGuides.isEmpty)) {
         _trackerGuides = await syncService.fetchTrackerGuides();
       }
     } else {
@@ -457,37 +531,6 @@ class AppState extends ChangeNotifier {
             notifyListeners();
             _scheduleCacheSave();
           }
-        },
-        onError: (_) {},
-      );
-
-      _trackersSub = db.collection('tracker_guides').snapshots().listen(
-        (snap) {
-          if (snap.metadata.isFromCache && _trackerGuides.isNotEmpty) return;
-          final list = snap.docs
-              .map((d) => TrackerGuide.fromMap(d.data(), fallbackId: d.id))
-              .toList()
-            ..sort(
-              (a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()),
-            );
-          _trackerGuides = list;
-          notifyListeners();
-          cacheService.saveCachedTrackers(list);
-        },
-        onError: (_) {},
-      );
-
-      _logosSub = db.collection('brand_logos').snapshots().listen(
-        (snap) {
-          if (snap.metadata.isFromCache && _brandLogos.isNotEmpty) return;
-          final logos = <String, String>{};
-          for (final d in snap.docs) {
-            final data = d.data();
-            final url = (data['photoUrl'] ?? '').toString().trim();
-            if (url.isNotEmpty) logos[d.id] = url;
-          }
-          _brandLogos = logos;
-          notifyListeners();
         },
         onError: (_) {},
       );
@@ -567,10 +610,6 @@ class AppState extends ChangeNotifier {
     _pendingSub = null;
     _modelsSub?.cancel();
     _modelsSub = null;
-    _trackersSub?.cancel();
-    _trackersSub = null;
-    _logosSub?.cancel();
-    _logosSub = null;
     _userSub?.cancel();
     _userSub = null;
     _settingsSub?.cancel();
@@ -584,10 +623,6 @@ class AppState extends ChangeNotifier {
     _pendingSub = null;
     await _modelsSub?.cancel();
     _modelsSub = null;
-    await _trackersSub?.cancel();
-    _trackersSub = null;
-    await _logosSub?.cancel();
-    _logosSub = null;
     await _userSub?.cancel();
     _userSub = null;
     await _settingsSub?.cancel();

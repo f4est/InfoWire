@@ -1,3 +1,6 @@
+import crypto from 'node:crypto';
+import fs from 'node:fs/promises';
+import path from 'node:path';
 import admin from 'firebase-admin';
 import sharp from 'sharp';
 import {
@@ -29,7 +32,9 @@ async function recompressUrl({
   if (!url.startsWith(`https://res.cloudinary.com/${cloudName}/image/upload/`)) {
     return { url, changed: false, savedBytes: 0 };
   }
-  if (/\.webp(\?|$)/i.test(url)) {
+  const mediaOutputDir = (process.env.MEDIA_OUTPUT_DIR || '').trim();
+  const mediaCdnBase = (process.env.MEDIA_CDN_BASE || '').trim();
+  if (!mediaOutputDir && /\.webp(\?|$)/i.test(url)) {
     return { url, changed: false, savedBytes: 0 };
   }
   if (cache.has(url)) {
@@ -53,30 +58,40 @@ async function recompressUrl({
     .webp({ quality })
     .toBuffer();
 
-  if (webpBuf.length >= origBuf.length) {
-    cache.set(url, url);
-    return { url, changed: false, savedBytes: 0 };
-  }
+  let newUrl = '';
+  if (mediaOutputDir && mediaCdnBase) {
+    const uploadsDir = path.join(mediaOutputDir, 'uploads');
+    await fs.mkdir(uploadsDir, { recursive: true });
+    const hash = crypto.createHash('sha1').update(url).digest('hex').slice(0, 16);
+    const fileName = `${hash}.webp`;
+    await fs.writeFile(path.join(uploadsDir, fileName), webpBuf);
+    newUrl = `${mediaCdnBase.replace(/\/+$/, '')}/uploads/${fileName}`;
+  } else {
+    if (webpBuf.length >= origBuf.length) {
+      cache.set(url, url);
+      return { url, changed: false, savedBytes: 0 };
+    }
 
-  const form = new FormData();
-  form.append('upload_preset', uploadPreset);
-  form.append(
-    'file',
-    new Blob([webpBuf], { type: 'image/webp' }),
-    `recompressed_${Date.now()}.webp`
-  );
+    const form = new FormData();
+    form.append('upload_preset', uploadPreset);
+    form.append(
+      'file',
+      new Blob([webpBuf], { type: 'image/webp' }),
+      `recompressed_${Date.now()}.webp`
+    );
 
-  const upRes = await fetch(
-    `https://api.cloudinary.com/v1_1/${cloudName}/image/upload`,
-    { method: 'POST', body: form }
-  );
-  if (!upRes.ok) {
-    const text = await upRes.text();
-    throw new Error(`Cloudinary upload failed (${upRes.status}): ${text}`);
+    const upRes = await fetch(
+      `https://api.cloudinary.com/v1_1/${cloudName}/image/upload`,
+      { method: 'POST', body: form }
+    );
+    if (!upRes.ok) {
+      const text = await upRes.text();
+      throw new Error(`Cloudinary upload failed (${upRes.status}): ${text}`);
+    }
+    const upJson = await upRes.json();
+    newUrl = upJson.secure_url || '';
+    if (!newUrl) throw new Error('Cloudinary did not return secure_url');
   }
-  const upJson = await upRes.json();
-  const newUrl = upJson.secure_url;
-  if (!newUrl) throw new Error('Cloudinary did not return secure_url');
 
   const oldPublicId = extractCloudinaryPublicId(url, cloudName);
   if (oldPublicId && apiKey && apiSecret) {

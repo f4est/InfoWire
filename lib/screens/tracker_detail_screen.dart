@@ -1,9 +1,13 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../l10n/app_strings.dart';
+import '../models/car_model.dart';
 import '../models/tracker_guide.dart';
 import '../state/app_state.dart';
+import '../utils/wire_colors.dart';
 import '../widgets/security_watermark.dart';
+import '../widgets/wire_capsule.dart';
 import 'tracker_form_screen.dart';
 
 class TrackerDetailScreen extends StatelessWidget {
@@ -67,6 +71,25 @@ class TrackerDetailScreen extends StatelessWidget {
               child: ListView(
               padding: const EdgeInsets.all(16),
               children: [
+                if (current.hasWires) ...[
+                  for (final item in [
+                    (label: 'Плюс (+)', icon: Icons.add_circle_outline, field: current.plus),
+                    (label: 'Минус (-)', icon: Icons.remove_circle_outline, field: current.minus),
+                    (label: 'IGN (Зажигание)', icon: Icons.key_outlined, field: current.ign),
+                    (label: 'OUT (Выход / блок.)', icon: Icons.output_rounded, field: current.out),
+                  ])
+                    if (item.field.hasAnyContent)
+                      _TrackerWireTile(
+                        title: item.label,
+                        icon: item.icon,
+                        field: item.field,
+                        languageCode: appState.languageCode,
+                        showColors: appState.showWireColors,
+                        onPhotoTap: (url) =>
+                            _openFullScreenPhoto(context, url, item.label),
+                      ),
+                  const SizedBox(height: 8),
+                ],
                 Card(
                   child: Padding(
                     padding: const EdgeInsets.all(14),
@@ -198,6 +221,78 @@ class TrackerDetailScreen extends StatelessWidget {
           url: url,
           title: title,
           watermarkLogin: appState.currentUser?.login ?? '',
+        ),
+      ),
+    );
+  }
+}
+
+class _TrackerWireTile extends StatelessWidget {
+  final String title;
+  final IconData icon;
+  final WireField field;
+  final String languageCode;
+  final bool showColors;
+  final ValueChanged<String> onPhotoTap;
+
+  const _TrackerWireTile({
+    required this.title,
+    required this.icon,
+    required this.field,
+    required this.languageCode,
+    required this.showColors,
+    required this.onPhotoTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final spec = showColors ? parseWireColorSpec(field.raw) : null;
+    return Card(
+      margin: const EdgeInsets.only(bottom: 8),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Icon(icon, size: 18, color: colors.primary),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    title,
+                    style: Theme.of(context).textTheme.labelLarge,
+                  ),
+                ),
+                if (spec != null)
+                  WireColorCapsule(spec: spec, width: 46, height: 14),
+              ],
+            ),
+            const SizedBox(height: 6),
+            Text(
+              field.isNotEmpty
+                  ? AppStrings.translateWireText(languageCode, field.raw)
+                  : AppStrings.get(languageCode, 'not_specified'),
+              style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600),
+            ),
+            if (field.hasPhoto) ...[
+              const SizedBox(height: 8),
+              GestureDetector(
+                onTap: () => onPhotoTap(field.photoUrl),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: CachedNetworkImage(
+                    imageUrl: field.photoUrl,
+                    height: 150,
+                    width: double.infinity,
+                    memCacheWidth: 700,
+                    fit: BoxFit.cover,
+                  ),
+                ),
+              ),
+            ],
+          ],
         ),
       ),
     );
