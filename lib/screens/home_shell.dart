@@ -149,9 +149,11 @@ class _HomeShellState extends State<HomeShell> {
                                 const SizedBox(width: 8),
                                 Expanded(
                                   child: Text(
-                                    state.isDownloadingUpdate
-                                        ? 'Скачивание v${state.availableUpdate!.latestVersion}: ${(state.updateDownloadProgress * 100).round()}%'
-                                        : 'Доступна новая версия v${state.availableUpdate!.latestVersion}',
+                                    state.isUpdateReadyToInstall
+                                        ? 'Обновление v${state.availableUpdate!.latestVersion} готово'
+                                        : state.isDownloadingUpdate
+                                            ? 'Загрузка в фоне v${state.availableUpdate!.latestVersion}: ${(state.updateDownloadProgress * 100).round()}%'
+                                            : 'Доступна новая версия v${state.availableUpdate!.latestVersion}',
                                     style: TextStyle(
                                       fontSize: 13,
                                       fontWeight: FontWeight.w700,
@@ -167,7 +169,11 @@ class _HomeShellState extends State<HomeShell> {
                                     style: FilledButton.styleFrom(
                                       visualDensity: VisualDensity.compact,
                                     ),
-                                    child: const Text('Обновить'),
+                                    child: Text(
+                                      state.isUpdateReadyToInstall
+                                          ? 'Установить'
+                                          : 'Обновить',
+                                    ),
                                   ),
                                   IconButton(
                                     icon: const Icon(Icons.close, size: 18),

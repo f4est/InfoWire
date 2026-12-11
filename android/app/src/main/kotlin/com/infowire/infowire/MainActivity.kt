@@ -1,11 +1,14 @@
 package com.infowire.infowire
 
+import android.app.DownloadManager
 import android.app.assist.AssistContent
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Debug
+import android.os.Environment
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -14,6 +17,7 @@ import java.io.File
 
 class MainActivity : FlutterActivity() {
     private val securityChannel = "com.infowire/security"
+    private val updaterChannel = "com.infowire/updater"
     private var screenProtected = true
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -92,6 +96,136 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, updaterChannel)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "enqueueUpdate" -> {
+                        val url = call.argument<String>("url") ?: ""
+                        val version = call.argument<String>("version") ?: ""
+                        if (url.isEmpty() || version.isEmpty()) {
+                            result.success(mapOf("status" to "failed", "progress" to 0.0))
+                            return@setMethodCallHandler
+                        }
+                        result.success(enqueueBackgroundApk(url, version))
+                    }
+                    "getUpdateStatus" -> {
+                        val version = call.argument<String>("version") ?: ""
+                        if (version.isEmpty()) {
+                            result.success(mapOf("status" to "idle", "progress" to 0.0))
+                            return@setMethodCallHandler
+                        }
+                        result.success(queryBackgroundApkStatus(version))
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+    }
+
+    private fun safeApkFileName(version: String): String {
+        val clean = version.replace(Regex("[^a-zA-Z0-9._-]"), "_")
+        return "infowire_v$clean.apk"
+    }
+
+    private fun enqueueBackgroundApk(url: String, version: String): Map<String, Any> {
+        val downloadsDir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+        val fileName = safeApkFileName(version)
+        val targetFile = if (downloadsDir != null) File(downloadsDir, fileName) else null
+
+        val currentStatus = queryBackgroundApkStatus(version)
+        val st = currentStatus["status"] as? String ?: "idle"
+        if (st == "completed" || st == "running") {
+            return currentStatus
+        }
+
+        // Remove older partial/previous APKs so storage stays clean
+        downloadsDir?.listFiles()?.forEach { f ->
+            if (f.name.startsWith("infowire_v") && f.name.endsWith(".apk") && f.name != fileName) {
+                try {
+                    f.delete()
+                } catch (_: Throwable) {
+                }
+            }
+        }
+        if (targetFile != null && targetFile.exists()) {
+            try {
+                targetFile.delete()
+            } catch (_: Throwable) {
+            }
+        }
+
+        return try {
+            val dm = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+            val req = DownloadManager.Request(Uri.parse(url)).apply {
+                setTitle("Обновление InfoWire v$version")
+                setDescription("Скачивание в фоновом режиме...")
+                setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                setMimeType("application/vnd.android.package-archive")
+                setDestinationInExternalFilesDir(this@MainActivity, Environment.DIRECTORY_DOWNLOADS, fileName)
+                setAllowedOverMetered(true)
+                setAllowedOverRoaming(true)
+                addRequestHeader("User-Agent", "InfoWire-Android-Updater")
+            }
+            val downloadId = dm.enqueue(req)
+            getSharedPreferences("infowire_updater", Context.MODE_PRIVATE)
+                .edit()
+                .putLong("download_id_$version", downloadId)
+                .apply()
+            mapOf("status" to "running", "progress" to 0.0, "downloadId" to downloadId)
+        } catch (_: Throwable) {
+            mapOf("status" to "failed", "progress" to 0.0)
+        }
+    }
+
+    private fun queryBackgroundApkStatus(version: String): Map<String, Any> {
+        val downloadsDir = getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)
+        val fileName = safeApkFileName(version)
+        val targetFile = if (downloadsDir != null) File(downloadsDir, fileName) else null
+        val prefs = getSharedPreferences("infowire_updater", Context.MODE_PRIVATE)
+        val downloadId = prefs.getLong("download_id_$version", -1L)
+
+        if (downloadId > 0) {
+            try {
+                val dm = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
+                val query = DownloadManager.Query().setFilterById(downloadId)
+                dm.query(query)?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val statusIdx = cursor.getColumnIndex(DownloadManager.COLUMN_STATUS)
+                        val bytesIdx = cursor.getColumnIndex(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR)
+                        val totalIdx = cursor.getColumnIndex(DownloadManager.COLUMN_TOTAL_SIZE_BYTES)
+                        val status = if (statusIdx >= 0) cursor.getInt(statusIdx) else 0
+                        val bytes = if (bytesIdx >= 0) cursor.getLong(bytesIdx) else 0L
+                        val total = if (totalIdx >= 0) cursor.getLong(totalIdx) else 0L
+                        val progress = if (total > 0) (bytes.toDouble() / total.toDouble()).coerceIn(0.0, 1.0) else 0.0
+
+                        return when (status) {
+                            DownloadManager.STATUS_SUCCESSFUL -> {
+                                if (targetFile != null && targetFile.exists() && targetFile.length() > 1_000_000L) {
+                                    mapOf("status" to "completed", "progress" to 1.0, "path" to targetFile.absolutePath)
+                                } else {
+                                    mapOf("status" to "failed", "progress" to 0.0)
+                                }
+                            }
+                            DownloadManager.STATUS_RUNNING,
+                            DownloadManager.STATUS_PENDING,
+                            DownloadManager.STATUS_PAUSED -> {
+                                mapOf("status" to "running", "progress" to progress, "downloadId" to downloadId)
+                            }
+                            DownloadManager.STATUS_FAILED -> {
+                                mapOf("status" to "failed", "progress" to 0.0)
+                            }
+                            else -> mapOf("status" to "idle", "progress" to 0.0)
+                        }
+                    }
+                }
+            } catch (_: Throwable) {
+            }
+        }
+
+        if (targetFile != null && targetFile.exists() && targetFile.length() > 1_000_000L) {
+            return mapOf("status" to "completed", "progress" to 1.0, "path" to targetFile.absolutePath)
+        }
+        return mapOf("status" to "idle", "progress" to 0.0)
     }
 
     private fun applyScreenProtection(enabled: Boolean) {

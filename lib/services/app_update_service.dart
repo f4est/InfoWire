@@ -1,9 +1,22 @@
 import 'dart:convert';
 import 'dart:io';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:open_filex/open_filex.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
+
+class BackgroundDownloadState {
+  final String status; // 'idle' | 'running' | 'completed' | 'failed'
+  final double progress;
+  final String path;
+
+  const BackgroundDownloadState({
+    required this.status,
+    required this.progress,
+    this.path = '',
+  });
+}
 
 class AppReleaseInfo {
   final String currentVersion;
@@ -22,6 +35,8 @@ class AppReleaseInfo {
 }
 
 class AppUpdateService {
+  static const _updaterChannel = MethodChannel('com.infowire/updater');
+
   Future<String> getCurrentVersion() async {
     final info = await PackageInfo.fromPlatform();
     return info.version;
@@ -127,26 +142,103 @@ class AppUpdateService {
     }
   }
 
-  /// Downloads APK and opens Android's package installer.
+  Future<BackgroundDownloadState> startBackgroundDownload(
+    AppReleaseInfo info,
+  ) async {
+    if (!Platform.isAndroid || info.apkDownloadUrl.isEmpty) {
+      return const BackgroundDownloadState(status: 'failed', progress: 0.0);
+    }
+    try {
+      final raw = await _updaterChannel.invokeMapMethod<String, dynamic>(
+        'enqueueUpdate',
+        {'url': info.apkDownloadUrl, 'version': info.latestVersion},
+      );
+      return _parseBgState(raw);
+    } catch (_) {
+      return const BackgroundDownloadState(status: 'failed', progress: 0.0);
+    }
+  }
+
+  Future<BackgroundDownloadState> getBackgroundDownloadStatus(
+    String version,
+  ) async {
+    if (!Platform.isAndroid || version.isEmpty) {
+      return const BackgroundDownloadState(status: 'idle', progress: 0.0);
+    }
+    try {
+      final raw = await _updaterChannel.invokeMapMethod<String, dynamic>(
+        'getUpdateStatus',
+        {'version': version},
+      );
+      return _parseBgState(raw);
+    } catch (_) {
+      return const BackgroundDownloadState(status: 'idle', progress: 0.0);
+    }
+  }
+
+  BackgroundDownloadState _parseBgState(Map<String, dynamic>? raw) {
+    if (raw == null) {
+      return const BackgroundDownloadState(status: 'idle', progress: 0.0);
+    }
+    final status = (raw['status'] ?? 'idle').toString();
+    final prog = (raw['progress'] is num)
+        ? (raw['progress'] as num).toDouble().clamp(0.0, 1.0)
+        : 0.0;
+    final path = (raw['path'] ?? '').toString();
+    return BackgroundDownloadState(status: status, progress: prog, path: path);
+  }
+
+  Future<void> installApkFile(String path) async {
+    final result = await OpenFilex.open(
+      path,
+      type: 'application/vnd.android.package-archive',
+    );
+    if (result.type != ResultType.done) {
+      throw Exception('Не удалось открыть установщик: ${result.message}');
+    }
+  }
+
+  /// Fallback HTTP downloader with Range resume support & versioned cache.
   Future<void> downloadAndInstallApk({
     required String apkUrl,
+    String version = 'latest',
     required void Function(double progress) onProgress,
   }) async {
+    final cleanVer = version.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
+    final dir = await getTemporaryDirectory();
+    final finalFile = File('${dir.path}/infowire_v$cleanVer.apk');
+    if (await finalFile.exists() && await finalFile.length() > 1000000) {
+      onProgress(1.0);
+      await installApkFile(finalFile.path);
+      return;
+    }
+
+    final partFile = File('${dir.path}/infowire_v$cleanVer.apk.part');
+    final existingBytes = await partFile.exists() ? await partFile.length() : 0;
+
     final client = http.Client();
     try {
       final request = http.Request('GET', Uri.parse(apkUrl))
         ..headers['User-Agent'] = 'InfoWire-Android-Updater';
+      if (existingBytes > 0) {
+        request.headers['Range'] = 'bytes=$existingBytes-';
+      }
       final response = await client.send(request);
-      if (response.statusCode != 200) {
+      if (response.statusCode != 200 && response.statusCode != 206) {
+        if (response.statusCode == 416 && await partFile.exists()) {
+          await partFile.delete();
+        }
         throw Exception('Не удалось скачать APK (${response.statusCode})');
       }
 
-      final totalBytes = response.contentLength ?? 0;
-      final dir = await getTemporaryDirectory();
-      final apkFile = File('${dir.path}/infowire_update.apk');
-      final sink = apkFile.openWrite();
+      final isResumed = response.statusCode == 206;
+      final contentLen = response.contentLength ?? 0;
+      final totalBytes = isResumed ? existingBytes + contentLen : contentLen;
+      final sink = partFile.openWrite(
+        mode: isResumed ? FileMode.append : FileMode.write,
+      );
 
-      int received = 0;
+      int received = isResumed ? existingBytes : 0;
       await for (final chunk in response.stream) {
         sink.add(chunk);
         received += chunk.length;
@@ -157,13 +249,8 @@ class AppUpdateService {
       await sink.flush();
       await sink.close();
 
-      final result = await OpenFilex.open(
-        apkFile.path,
-        type: 'application/vnd.android.package-archive',
-      );
-      if (result.type != ResultType.done) {
-        throw Exception('Не удалось открыть установщик: ${result.message}');
-      }
+      await partFile.rename(finalFile.path);
+      await installApkFile(finalFile.path);
     } finally {
       client.close();
     }

@@ -42,8 +42,10 @@ class AppState extends ChangeNotifier {
   bool _updateDismissed = false;
   bool _isDownloadingUpdate = false;
   double _updateDownloadProgress = 0.0;
+  String? _downloadedApkPath;
   String? _updateError;
   int _lastUpdateCheckMillis = 0;
+  Timer? _updatePollTimer;
 
   AppUser? _currentUser;
   bool _isAuthChecking = true;
@@ -166,6 +168,8 @@ class AppState extends ChangeNotifier {
       _availableUpdate != null && _availableUpdate!.hasUpdate && !_updateDismissed;
   bool get isDownloadingUpdate => _isDownloadingUpdate;
   double get updateDownloadProgress => _updateDownloadProgress;
+  bool get isUpdateReadyToInstall =>
+      _downloadedApkPath != null && _downloadedApkPath!.isNotEmpty;
   String? get updateError => _updateError;
 
   int get activeFilterCount {
@@ -273,11 +277,56 @@ class AppState extends ChangeNotifier {
       _availableUpdate = info;
       if (info.hasUpdate) {
         _updateDismissed = false;
+        final bg = await _updateService.getBackgroundDownloadStatus(
+          info.latestVersion,
+        );
+        if (bg.status == 'completed' && bg.path.isNotEmpty) {
+          _downloadedApkPath = bg.path;
+          _isDownloadingUpdate = false;
+          _updateDownloadProgress = 1.0;
+        } else if (bg.status == 'running') {
+          _isDownloadingUpdate = true;
+          _updateDownloadProgress = bg.progress;
+          _startUpdatePolling(info.latestVersion);
+        } else {
+          // Automatically start OS-level background download so APK is ready
+          final started = await _updateService.startBackgroundDownload(info);
+          if (started.status == 'completed' && started.path.isNotEmpty) {
+            _downloadedApkPath = started.path;
+            _isDownloadingUpdate = false;
+            _updateDownloadProgress = 1.0;
+          } else if (started.status == 'running') {
+            _isDownloadingUpdate = true;
+            _updateDownloadProgress = started.progress;
+            _startUpdatePolling(info.latestVersion);
+          }
+        }
       }
       notifyListeners();
     } catch (_) {
       // Ignore background update check errors
     }
+  }
+
+  void _startUpdatePolling(String version) {
+    _updatePollTimer?.cancel();
+    _updatePollTimer = Timer.periodic(const Duration(milliseconds: 1500), (t) async {
+      final bg = await _updateService.getBackgroundDownloadStatus(version);
+      if (bg.status == 'completed' && bg.path.isNotEmpty) {
+        t.cancel();
+        _downloadedApkPath = bg.path;
+        _isDownloadingUpdate = false;
+        _updateDownloadProgress = 1.0;
+        notifyListeners();
+      } else if (bg.status == 'running') {
+        _updateDownloadProgress = bg.progress;
+        notifyListeners();
+      } else if (bg.status == 'failed') {
+        t.cancel();
+        _isDownloadingUpdate = false;
+        notifyListeners();
+      }
+    });
   }
 
   void dismissUpdateBanner() {
@@ -287,14 +336,45 @@ class AppState extends ChangeNotifier {
 
   Future<void> startOneTapUpdate() async {
     final info = _availableUpdate;
-    if (info == null || !info.hasUpdate || _isDownloadingUpdate) return;
+    if (info == null || !info.hasUpdate) return;
+    _updateError = null;
+
+    if (_downloadedApkPath != null && _downloadedApkPath!.isNotEmpty) {
+      try {
+        await _updateService.installApkFile(_downloadedApkPath!);
+      } catch (e) {
+        _updateError = 'Ошибка установки: $e';
+        notifyListeners();
+      }
+      return;
+    }
+
+    if (_isDownloadingUpdate) return;
+
+    final bg = await _updateService.startBackgroundDownload(info);
+    if (bg.status == 'completed' && bg.path.isNotEmpty) {
+      _downloadedApkPath = bg.path;
+      _updateDownloadProgress = 1.0;
+      notifyListeners();
+      await _updateService.installApkFile(bg.path);
+      return;
+    }
+    if (bg.status == 'running') {
+      _isDownloadingUpdate = true;
+      _updateDownloadProgress = bg.progress;
+      notifyListeners();
+      _startUpdatePolling(info.latestVersion);
+      return;
+    }
+
+    // Fallback HTTP downloader with Range resume
     _isDownloadingUpdate = true;
     _updateDownloadProgress = 0.0;
-    _updateError = null;
     notifyListeners();
     try {
       await _updateService.downloadAndInstallApk(
         apkUrl: info.apkDownloadUrl,
+        version: info.latestVersion,
         onProgress: (p) {
           _updateDownloadProgress = p;
           notifyListeners();
@@ -633,6 +713,8 @@ class AppState extends ChangeNotifier {
 
   @override
   void dispose() {
+    _updatePollTimer?.cancel();
+    _cacheSaveTimer?.cancel();
     _stopRealtimeListenersSync();
     super.dispose();
   }
