@@ -1,5 +1,6 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import '../l10n/app_strings.dart';
 import '../models/car_model.dart';
 import '../state/app_state.dart';
 import '../utils/wire_colors.dart';
@@ -12,6 +13,7 @@ class CarCard extends StatelessWidget {
   final ListViewDensity density;
   final bool showPhotos;
   final bool showWireColors;
+  final String languageCode;
   final VoidCallback onTap;
 
   const CarCard({
@@ -21,13 +23,17 @@ class CarCard extends StatelessWidget {
     this.density = ListViewDensity.standard,
     this.showPhotos = true,
     this.showWireColors = true,
+    this.languageCode = 'ru',
     required this.onTap,
   });
 
   List<({String label, WireField field})> get _wireEntries => [
-        if (car.starter.isNotEmpty) (label: 'Ст', field: car.starter),
-        if (car.fuelPump.isNotEmpty) (label: 'Бн', field: car.fuelPump),
-        if (car.ignition.isNotEmpty) (label: 'Заж', field: car.ignition),
+        if (car.starter.isNotEmpty)
+          (label: AppStrings.get(languageCode, 'short_starter'), field: car.starter),
+        if (car.fuelPump.isNotEmpty)
+          (label: AppStrings.get(languageCode, 'short_fuel_pump'), field: car.fuelPump),
+        if (car.ignition.isNotEmpty)
+          (label: AppStrings.get(languageCode, 'short_ignition'), field: car.ignition),
         if (car.plus.isNotEmpty) (label: '+', field: car.plus),
         if (car.minus.isNotEmpty) (label: '-', field: car.minus),
         if (car.canH.isNotEmpty) (label: 'CAN-H', field: car.canH),
@@ -139,7 +145,7 @@ class CarCard extends StatelessWidget {
                         if (car.isAutoPhoto) ...[
                           if (car.hasCanData) const SizedBox(width: 6),
                           _OverlayPill(
-                            label: 'Автофото',
+                            label: AppStrings.get(languageCode, 'auto_photo_short'),
                             color: Colors.black.withValues(alpha: 0.65),
                           ),
                         ],
@@ -201,7 +207,7 @@ class CarCard extends StatelessWidget {
                         const SizedBox(width: 4),
                         Expanded(
                           child: Text(
-                            car.side.raw,
+                            AppStrings.translateWireText(languageCode, car.side.raw),
                             style: theme.textTheme.bodyMedium?.copyWith(
                               color: colors.primary,
                               fontWeight: FontWeight.w600,
@@ -218,10 +224,13 @@ class CarCard extends StatelessWidget {
                     _WireChipsWrap(
                       wires: wires.take(4).toList(),
                       showWireColors: showWireColors,
+                      languageCode: languageCode,
                     ),
                   ] else if (car.isIncomplete) ...[
                     const SizedBox(height: 8),
-                    const _IncompleteBadge(),
+                    _IncompleteBadge(
+                      label: AppStrings.get(languageCode, 'wires_not_filled'),
+                    ),
                   ],
                 ],
               ),
@@ -325,7 +334,7 @@ class CarCard extends StatelessWidget {
                           const SizedBox(width: 4),
                           Expanded(
                             child: Text(
-                              car.side.raw,
+                              AppStrings.translateWireText(languageCode, car.side.raw),
                               style: theme.textTheme.bodySmall?.copyWith(
                                 color: colors.primary,
                                 fontWeight: FontWeight.w600,
@@ -342,10 +351,13 @@ class CarCard extends StatelessWidget {
                       _WireChipsWrap(
                         wires: wires.take(compact ? 2 : 3).toList(),
                         showWireColors: showWireColors,
+                        languageCode: languageCode,
                       ),
                     ] else if (car.isIncomplete) ...[
                       const SizedBox(height: 6),
-                      const _IncompleteBadge(),
+                      _IncompleteBadge(
+                        label: AppStrings.get(languageCode, 'wires_not_filled'),
+                      ),
                     ],
                   ],
                 ),
@@ -366,10 +378,12 @@ class CarCard extends StatelessWidget {
 class _WireChipsWrap extends StatelessWidget {
   final List<({String label, WireField field})> wires;
   final bool showWireColors;
+  final String languageCode;
 
   const _WireChipsWrap({
     required this.wires,
     required this.showWireColors,
+    this.languageCode = 'ru',
   });
 
   @override
@@ -399,7 +413,7 @@ class _WireChipsWrap extends StatelessWidget {
                 ],
                 Flexible(
                   child: Text(
-                    '${e.label}: ${e.field.raw}',
+                    '${e.label}: ${AppStrings.translateWireText(languageCode, e.field.raw)}',
                     style: theme.textTheme.labelSmall?.copyWith(
                       color: colors.onSurfaceVariant,
                     ),
@@ -448,7 +462,8 @@ class _YearBadge extends StatelessWidget {
 }
 
 class _IncompleteBadge extends StatelessWidget {
-  const _IncompleteBadge();
+  final String label;
+  const _IncompleteBadge({this.label = 'Провода не заполнены'});
 
   @override
   Widget build(BuildContext context) {
@@ -459,7 +474,7 @@ class _IncompleteBadge extends StatelessWidget {
         borderRadius: BorderRadius.circular(6),
       ),
       child: Text(
-        'Провода не заполнены',
+        label,
         style: Theme.of(context).textTheme.labelSmall?.copyWith(
               color: Colors.amber.shade700,
               fontWeight: FontWeight.w600,

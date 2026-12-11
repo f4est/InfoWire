@@ -1232,6 +1232,180 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
     tokenCtrl.dispose();
   }
 
+  Future<void> _showSheetImportConfigDialog() async {
+    final docRef = FirebaseFirestore.instance
+        .collection('app_settings')
+        .doc('sheet_import_config');
+    Map<String, dynamic> data = {};
+    try {
+      final snap = await docRef.get();
+      if (snap.exists && snap.data() != null) {
+        data = snap.data()!;
+      }
+    } catch (_) {}
+
+    if (!mounted) return;
+    bool importStarter = data['importStarter'] != false;
+    bool importFuelPump = data['importFuelPump'] != false;
+    bool importIgnition = data['importIgnition'] != false;
+    bool importPlus = data['importPlus'] != false;
+    bool importMinus = data['importMinus'] != false;
+    bool importSide = data['importSide'] != false;
+    bool onlyFillEmpty = data['onlyFillEmpty'] == true;
+    final brandsCtrl = TextEditingController(
+      text: (data['ignoredBrands'] is List)
+          ? (data['ignoredBrands'] as List).join(', ')
+          : '',
+    );
+    final modelsCtrl = TextEditingController(
+      text: (data['ignoredModels'] is List)
+          ? (data['ignoredModels'] as List).join(', ')
+          : '',
+    );
+    bool saving = false;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          title: const Text('Импорт Google Таблицы'),
+          content: SizedBox(
+            width: 440,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text(
+                    'Выберите, какие поля брать из таблицы, а какие игнорировать при ежедневном импорте:',
+                    style: TextStyle(fontSize: 12.5, color: Colors.grey),
+                  ),
+                  SwitchListTile(
+                    dense: true,
+                    title: const Text('Провод стартера'),
+                    value: importStarter,
+                    onChanged: (v) => setLocal(() => importStarter = v),
+                  ),
+                  SwitchListTile(
+                    dense: true,
+                    title: const Text('Провод бензонасоса'),
+                    value: importFuelPump,
+                    onChanged: (v) => setLocal(() => importFuelPump = v),
+                  ),
+                  SwitchListTile(
+                    dense: true,
+                    title: const Text('Провод зажигания'),
+                    value: importIgnition,
+                    onChanged: (v) => setLocal(() => importIgnition = v),
+                  ),
+                  SwitchListTile(
+                    dense: true,
+                    title: const Text('Провод плюс (+)'),
+                    value: importPlus,
+                    onChanged: (v) => setLocal(() => importPlus = v),
+                  ),
+                  SwitchListTile(
+                    dense: true,
+                    title: const Text('Провод минус (-)'),
+                    value: importMinus,
+                    onChanged: (v) => setLocal(() => importMinus = v),
+                  ),
+                  SwitchListTile(
+                    dense: true,
+                    title: const Text('Сторона / расположение'),
+                    value: importSide,
+                    onChanged: (v) => setLocal(() => importSide = v),
+                  ),
+                  const Divider(),
+                  SwitchListTile(
+                    dense: true,
+                    title: const Text('Заполнять только пустые поля'),
+                    subtitle: const Text(
+                      'Не перезаписывать уже заполненные значения',
+                    ),
+                    value: onlyFillEmpty,
+                    onChanged: (v) => setLocal(() => onlyFillEmpty = v),
+                  ),
+                  const SizedBox(height: 8),
+                  TextField(
+                    controller: brandsCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Игнорировать марки (через запятую)',
+                      hintText: 'Например: ваз, уаз',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  TextField(
+                    controller: modelsCtrl,
+                    decoration: const InputDecoration(
+                      labelText: 'Игнорировать модели (через запятую)',
+                      hintText: 'Например: тест, демо',
+                      border: OutlineInputBorder(),
+                      isDense: true,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: saving ? null : () => Navigator.pop(ctx),
+              child: const Text('Отмена'),
+            ),
+            FilledButton(
+              onPressed: saving
+                  ? null
+                  : () async {
+                      setLocal(() => saving = true);
+                      final ignoredBrands = brandsCtrl.text
+                          .split(',')
+                          .map((e) => e.trim())
+                          .where((e) => e.isNotEmpty)
+                          .toList();
+                      final ignoredModels = modelsCtrl.text
+                          .split(',')
+                          .map((e) => e.trim())
+                          .where((e) => e.isNotEmpty)
+                          .toList();
+                      await docRef.set({
+                        'importStarter': importStarter,
+                        'importFuelPump': importFuelPump,
+                        'importIgnition': importIgnition,
+                        'importPlus': importPlus,
+                        'importMinus': importMinus,
+                        'importSide': importSide,
+                        'onlyFillEmpty': onlyFillEmpty,
+                        'ignoredBrands': ignoredBrands,
+                        'ignoredModels': ignoredModels,
+                        'updatedAt': FieldValue.serverTimestamp(),
+                      }, SetOptions(merge: true));
+                      await widget.appState.authService.logAudit(
+                        actorLogin:
+                            widget.appState.currentUser?.login ?? 'admin',
+                        action: 'Обновил настройки импорта Google Таблицы',
+                        target: 'sheet_import_config',
+                      );
+                      if (ctx.mounted) Navigator.pop(ctx);
+                      if (mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Настройки импорта сохранены'),
+                          ),
+                        );
+                      }
+                    },
+              child: const Text('Сохранить'),
+            ),
+          ],
+        ),
+      ),
+    );
+    brandsCtrl.dispose();
+    modelsCtrl.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
@@ -1245,12 +1419,18 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
         appBar: AppBar(
           title: const Text('Админ-панель'),
           actions: [
-            if (actor?.isAdminOrAbove ?? false)
+            if (actor?.isAdminOrAbove ?? false) ...[
+              IconButton(
+                tooltip: 'Настройки импорта Google Таблицы',
+                icon: const Icon(Icons.table_chart_outlined),
+                onPressed: _showSheetImportConfigDialog,
+              ),
               IconButton(
                 tooltip: 'Запуск GitHub Actions',
                 icon: const Icon(Icons.rocket_launch_outlined),
                 onPressed: _showActionsLauncher,
               ),
+            ],
             IconButton(
               icon: const Icon(Icons.refresh),
               onPressed: _loadAll,

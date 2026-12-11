@@ -1,5 +1,6 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import '../l10n/app_strings.dart';
 import '../models/car_model.dart';
 import '../state/app_state.dart';
 import '../utils/wire_colors.dart';
@@ -373,7 +374,7 @@ class _ModelDetailScreenState extends State<ModelDetailScreen> {
                                         CrossAxisAlignment.start,
                                     children: [
                                       Text(
-                                        'Сторона / расположение',
+                                        widget.appState.tr('side_location'),
                                         style: TextStyle(
                                           fontSize: 12,
                                           fontWeight: FontWeight.w600,
@@ -383,7 +384,10 @@ class _ModelDetailScreenState extends State<ModelDetailScreen> {
                                       ),
                                       const SizedBox(height: 2),
                                       Text(
-                                        current.side.raw,
+                                        AppStrings.translateWireText(
+                                          widget.appState.languageCode,
+                                          current.side.raw,
+                                        ),
                                         style: TextStyle(
                                           fontSize: 15.5,
                                           fontWeight: FontWeight.w700,
@@ -404,6 +408,7 @@ class _ModelDetailScreenState extends State<ModelDetailScreen> {
                           selectedIndex: _wireTabIndex,
                           hasCanData: current.hasCanData,
                           hasStarlineData: current.hasStarlineData,
+                          mainLabel: widget.appState.tr('tab_main_wires'),
                           onChanged: _switchWireTab,
                         ),
                         const SizedBox(height: 10),
@@ -424,27 +429,27 @@ class _ModelDetailScreenState extends State<ModelDetailScreen> {
                                   key: const ValueKey<int>(0),
                                   children: _buildWireCards(context, [
                                     (
-                                      title: 'Провод стартера',
+                                      title: widget.appState.tr('wire_starter'),
                                       icon: Icons.bolt_outlined,
                                       field: current.starter,
                                     ),
                                     (
-                                      title: 'Провод бензонасоса',
+                                      title: widget.appState.tr('wire_fuel_pump'),
                                       icon: Icons.local_gas_station_outlined,
                                       field: current.fuelPump,
                                     ),
                                     (
-                                      title: 'Провод зажигания',
+                                      title: widget.appState.tr('wire_ignition'),
                                       icon: Icons.key_outlined,
                                       field: current.ignition,
                                     ),
                                     (
-                                      title: 'Провод плюс (+)',
+                                      title: widget.appState.tr('wire_plus'),
                                       icon: Icons.add_circle_outline,
                                       field: current.plus,
                                     ),
                                     (
-                                      title: 'Провод минус (-)',
+                                      title: widget.appState.tr('wire_minus'),
                                       icon: Icons.remove_circle_outline,
                                       field: current.minus,
                                     ),
@@ -483,8 +488,8 @@ class _ModelDetailScreenState extends State<ModelDetailScreen> {
                                                 ? canPhotos.allPhotos.length
                                                 : current.allPhotos.length,
                                             title: canPhotos.mainPhoto.isNotEmpty
-                                                ? 'Главное фото подключения CAN'
-                                                : 'Главное фото',
+                                                ? widget.appState.tr('main_can_photo')
+                                                : widget.appState.tr('main_photo'),
                                             onTap: () => _openFullScreenGallery(
                                               context,
                                               canPhotos.allPhotos.isNotEmpty
@@ -497,6 +502,8 @@ class _ModelDetailScreenState extends State<ModelDetailScreen> {
                                         if (canPhotos.locations.isNotEmpty)
                                           _CanLocationsCard(
                                             locations: canPhotos.locations,
+                                            languageCode:
+                                                widget.appState.languageCode,
                                           ),
                                         ..._buildWireCards(context, [
                                           (
@@ -516,7 +523,7 @@ class _ModelDetailScreenState extends State<ModelDetailScreen> {
                                             ),
                                           ),
                                           (
-                                            title: 'CAN Плюс (+)',
+                                            title: widget.appState.tr('can_plus'),
                                             icon: Icons.add_circle_outline,
                                             field: withCanPhoto(
                                               current.canPlus,
@@ -524,7 +531,7 @@ class _ModelDetailScreenState extends State<ModelDetailScreen> {
                                             ),
                                           ),
                                           (
-                                            title: 'CAN Минус (-)',
+                                            title: widget.appState.tr('can_minus'),
                                             icon: Icons.remove_circle_outline,
                                             field: withCanPhoto(
                                               current.canMinus,
@@ -549,14 +556,19 @@ class _ModelDetailScreenState extends State<ModelDetailScreen> {
                         if (current.notes.trim().isNotEmpty) ...[
                           const SizedBox(height: 16),
                           Text(
-                            'Заметки',
+                            widget.appState.tr('notes'),
                             style: Theme.of(context).textTheme.titleMedium,
                           ),
                           const SizedBox(height: 6),
                           Card(
                             child: Padding(
                               padding: const EdgeInsets.all(12),
-                              child: Text(current.notes),
+                              child: Text(
+                                AppStrings.translateWireText(
+                                  widget.appState.languageCode,
+                                  current.notes,
+                                ),
+                              ),
                             ),
                           ),
                         ],
@@ -778,14 +790,15 @@ class _ModelDetailScreenState extends State<ModelDetailScreen> {
     BuildContext context,
     List<Map<String, dynamic>> sections,
   ) {
+    final lang = widget.appState.languageCode;
     if (sections.isEmpty) {
-      return const [
+      return [
         Padding(
-          padding: EdgeInsets.symmetric(vertical: 20),
+          padding: const EdgeInsets.symmetric(vertical: 20),
           child: Center(
             child: Text(
-              'Данных StarLine для этой модели пока нет',
-              style: TextStyle(color: Colors.grey),
+              widget.appState.tr('no_starline_data'),
+              style: const TextStyle(color: Colors.grey),
             ),
           ),
         ),
@@ -811,7 +824,7 @@ class _ModelDetailScreenState extends State<ModelDetailScreen> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      title,
+                      AppStrings.translateWireText(lang, title),
                       style: Theme.of(context).textTheme.titleSmall?.copyWith(
                             fontWeight: FontWeight.w800,
                           ),
@@ -836,7 +849,7 @@ class _ModelDetailScreenState extends State<ModelDetailScreen> {
                           borderRadius: BorderRadius.circular(6),
                         ),
                         child: Text(
-                          'Вариант ${ptIdx + 1}',
+                          '${widget.appState.tr('variant_n')} ${ptIdx + 1}',
                           style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w700,
@@ -862,7 +875,7 @@ class _ModelDetailScreenState extends State<ModelDetailScreen> {
                           const SizedBox(width: 6),
                           Expanded(
                             child: Text(
-                              'Где: ${rawPoints[ptIdx]['description']}',
+                              '${widget.appState.tr('where_label')}: ${AppStrings.translateWireText(lang, rawPoints[ptIdx]['description'].toString())}',
                               style: Theme.of(context)
                                   .textTheme
                                   .bodySmall
@@ -882,7 +895,7 @@ class _ModelDetailScreenState extends State<ModelDetailScreen> {
                     Padding(
                       padding: const EdgeInsets.only(bottom: 6),
                       child: Text(
-                        'Как / примечание: ${rawPoints[ptIdx]['commentary']}',
+                        '${widget.appState.tr('how_note_label')}: ${AppStrings.translateWireText(lang, rawPoints[ptIdx]['commentary'].toString())}',
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
                               color: colors.onSurfaceVariant,
                             ),
@@ -924,7 +937,7 @@ class _ModelDetailScreenState extends State<ModelDetailScreen> {
                                 children: [
                                   Expanded(
                                     child: Text(
-                                      '${w['name'] ?? ''}: ${w['description'] ?? ''}',
+                                      '${AppStrings.translateWireText(lang, (w['name'] ?? '').toString())}: ${AppStrings.translateWireText(lang, (w['description'] ?? '').toString())}',
                                       style: const TextStyle(fontSize: 13.5),
                                     ),
                                   ),
@@ -1036,6 +1049,7 @@ class _ModelDetailScreenState extends State<ModelDetailScreen> {
             icon: i.icon,
             field: i.field,
             showColorCapsule: showColors,
+            languageCode: widget.appState.languageCode,
             onPhotoTap: (url, title) =>
                 _openFullScreenPhoto(context, url, title: title),
           ),
@@ -1076,12 +1090,14 @@ class _WireCategorySwitcher extends StatelessWidget {
   final int selectedIndex;
   final bool hasCanData;
   final bool hasStarlineData;
+  final String mainLabel;
   final ValueChanged<int> onChanged;
 
   const _WireCategorySwitcher({
     required this.selectedIndex,
     required this.hasCanData,
     required this.hasStarlineData,
+    this.mainLabel = 'Основные',
     required this.onChanged,
   });
 
@@ -1099,7 +1115,7 @@ class _WireCategorySwitcher extends StatelessWidget {
         children: [
           Expanded(
             child: _SwitcherPill(
-              label: 'Основные',
+              label: mainLabel,
               icon: Icons.cable_outlined,
               selected: selectedIndex == 0,
               onTap: () => onChanged(0),
@@ -1336,6 +1352,7 @@ class _WireCard extends StatelessWidget {
   final IconData icon;
   final WireField field;
   final bool showColorCapsule;
+  final String languageCode;
   final void Function(String url, String title) onPhotoTap;
 
   const _WireCard({
@@ -1343,6 +1360,7 @@ class _WireCard extends StatelessWidget {
     required this.icon,
     required this.field,
     this.showColorCapsule = true,
+    this.languageCode = 'ru',
     required this.onPhotoTap,
   });
 
@@ -1418,7 +1436,9 @@ class _WireCard extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             Text(
-              field.isNotEmpty ? field.raw : 'Не указано',
+              field.isNotEmpty
+                  ? AppStrings.translateWireText(languageCode, field.raw)
+                  : AppStrings.get(languageCode, 'not_specified'),
               style: TextStyle(
                 fontSize: 16,
                 fontWeight: field.isNotEmpty
@@ -1609,8 +1629,12 @@ class _CanLocationsCard extends StatelessWidget {
         String commentary,
         String wiresSummary,
       })> locations;
+  final String languageCode;
 
-  const _CanLocationsCard({required this.locations});
+  const _CanLocationsCard({
+    required this.locations,
+    this.languageCode = 'ru',
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -1638,7 +1662,7 @@ class _CanLocationsCard extends StatelessWidget {
                 Icon(Icons.place_outlined, size: 17, color: colors.primary),
                 const SizedBox(width: 6),
                 Text(
-                  'Где подключаться (CAN)',
+                  AppStrings.get(languageCode, 'where_to_connect_can'),
                   style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w700,
@@ -1654,7 +1678,13 @@ class _CanLocationsCard extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.only(bottom: 3),
                   child: Text(
-                    locations[i].label,
+                    AppStrings.translateWireText(
+                      languageCode,
+                      locations[i].label.replaceAll(
+                        'Вариант',
+                        AppStrings.get(languageCode, 'variant_n'),
+                      ),
+                    ),
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w700,
@@ -1664,7 +1694,7 @@ class _CanLocationsCard extends StatelessWidget {
                 ),
               if (locations[i].description.isNotEmpty)
                 Text(
-                  'Где: ${locations[i].description}',
+                  '${AppStrings.get(languageCode, 'where_label')}: ${AppStrings.translateWireText(languageCode, locations[i].description)}',
                   style: TextStyle(
                     fontSize: 13.5,
                     fontWeight: FontWeight.w600,
@@ -1675,7 +1705,7 @@ class _CanLocationsCard extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.only(top: 2),
                   child: Text(
-                    'Как / примечание: ${locations[i].commentary}',
+                    '${AppStrings.get(languageCode, 'how_note_label')}: ${AppStrings.translateWireText(languageCode, locations[i].commentary)}',
                     style: TextStyle(
                       fontSize: 12.5,
                       color: colors.onSurfaceVariant,
@@ -1686,7 +1716,10 @@ class _CanLocationsCard extends StatelessWidget {
                 Padding(
                   padding: const EdgeInsets.only(top: 3),
                   child: Text(
-                    locations[i].wiresSummary,
+                    AppStrings.translateWireText(
+                      languageCode,
+                      locations[i].wiresSummary,
+                    ),
                     style: TextStyle(
                       fontSize: 12.5,
                       fontWeight: FontWeight.w500,

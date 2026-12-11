@@ -177,10 +177,48 @@ async function main() {
 
   try {
     console.log(`Fetching Google Sheet ${sheetId}...`);
+    const cfgSnap = await db
+      .collection('app_settings')
+      .doc('sheet_import_config')
+      .get();
+    const importCfg = cfgSnap.exists ? cfgSnap.data() || {} : {};
+    const fieldEnabled = {
+      starter: importCfg.importStarter !== false,
+      fuelPump: importCfg.importFuelPump !== false,
+      ignition: importCfg.importIgnition !== false,
+      plus: importCfg.importPlus !== false,
+      minus: importCfg.importMinus !== false,
+    };
+    const importSide = importCfg.importSide !== false;
+    const onlyFillEmpty = importCfg.onlyFillEmpty === true;
+    const ignoredBrands = new Set(
+      (Array.isArray(importCfg.ignoredBrands) ? importCfg.ignoredBrands : [])
+        .map((s) => String(s).trim().toLowerCase())
+        .filter(Boolean)
+    );
+    const ignoredModels = (
+      Array.isArray(importCfg.ignoredModels) ? importCfg.ignoredModels : []
+    )
+      .map((s) => String(s).trim().toLowerCase())
+      .filter(Boolean);
+
     const rows = await fetchSheetValues(googleCreds, sheetId, sheetRange);
-    const records = parseSheetRows(rows);
+    const allParsed = parseSheetRows(rows);
+    const records = allParsed.filter((r) => {
+      if (ignoredBrands.has(r.brandNormalized)) return false;
+      if (
+        ignoredModels.some(
+          (m) => r.modelNormalized === m || r.modelNormalized.includes(m)
+        )
+      ) {
+        return false;
+      }
+      return true;
+    });
     totalRows = records.length;
-    console.log(`Parsed ${totalRows} valid model rows.`);
+    console.log(
+      `Parsed ${allParsed.length} rows, ${totalRows} after import filters.`
+    );
 
     // Deduplicate within the same sheet run by docId (last row wins if duplicate exists in sheet)
     const dedupedMap = new Map();
@@ -267,13 +305,53 @@ async function main() {
           continue;
         }
 
-        // Preserve per-wire photoUrl if previously uploaded in the app
+        // Respect admin sheet import config & preserve per-wire photoUrl
         const mergedWires = {};
         for (const [wKey, wVal] of Object.entries(rec.wires)) {
-          const existingWirePhoto = existingData?.wires?.[wKey]?.photoUrl || '';
-          mergedWires[wKey] = existingWirePhoto
-            ? { ...wVal, photoUrl: existingWirePhoto }
-            : wVal;
+          const existingWire = existingData?.wires?.[wKey];
+          const existingRaw = (existingWire?.raw || '').trim();
+          const existingWirePhoto = (existingWire?.photoUrl || '').trim();
+          const enabled = fieldEnabled[wKey] !== false;
+          if (!enabled) {
+            mergedWires[wKey] = existingWire || {
+              raw: '',
+              normalized: '',
+              variants: [],
+              photoUrl: '',
+            };
+          } else if (onlyFillEmpty && existingRaw) {
+            mergedWires[wKey] = existingWire;
+          } else {
+            mergedWires[wKey] = existingWirePhoto
+              ? { ...wVal, photoUrl: existingWirePhoto }
+              : wVal;
+          }
+        }
+
+        const existingSide = existingData?.side;
+        const existingSideRaw = (existingSide?.raw || '').trim();
+        const mergedSide = !importSide
+          ? existingSide || { raw: '', normalized: '', variants: [] }
+          : onlyFillEmpty && existingSideRaw
+            ? existingSide
+            : rec.side;
+
+        const wireChanged = Object.keys(mergedWires).some(
+          (k) =>
+            (mergedWires[k]?.raw || '') !==
+            (existingData?.wires?.[k]?.raw || '')
+        );
+        const sideChanged =
+          (mergedSide?.raw || '') !== (existingData?.side?.raw || '');
+        const metaChanged =
+          !snap.exists ||
+          rec.brand !== (existingData?.brand || '') ||
+          rec.model !== (existingData?.model || '') ||
+          rec.year !== (existingData?.year || '') ||
+          (autoPhotoUrl && autoPhotoUrl !== (existingData?.autoPhotoUrl || ''));
+
+        if (!wireChanged && !sideChanged && !metaChanged) {
+          continue;
         }
 
         const payload = {
@@ -287,7 +365,7 @@ async function main() {
           year: rec.year,
           yearNormalized: rec.yearNormalized,
           wires: mergedWires,
-          side: rec.side,
+          side: mergedSide,
           source: 'google_sheet',
           lastSheetSyncAt: nowTs,
           updatedAt: nowTs,

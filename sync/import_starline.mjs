@@ -231,10 +231,16 @@ async function main() {
           const cur = existing?.canWires?.[key] || {};
           const curRaw = (cur.raw || '').trim();
           const curPhoto = (cur.photoUrl || '').trim();
-          if ((!curRaw && newRaw) || (!curPhoto && newPhoto)) {
+          const isAutoStarline =
+            existing?.source === 'starline' && existing?.isManuallyEdited !== true;
+          const nextRaw = isAutoStarline ? newRaw || curRaw : curRaw || newRaw;
+          const nextPhoto = isAutoStarline
+            ? newPhoto || curPhoto
+            : curPhoto || newPhoto;
+          if (nextRaw !== curRaw || nextPhoto !== curPhoto) {
             patch.canWires = {
               ...(patch.canWires || existing?.canWires || {}),
-              [key]: parseFieldWithRaw(curRaw || newRaw, curPhoto || newPhoto),
+              [key]: parseFieldWithRaw(nextRaw, nextPhoto),
             };
             changed = true;
           }

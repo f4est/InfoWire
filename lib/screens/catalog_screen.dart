@@ -254,9 +254,9 @@ class _CatalogScreenState extends State<CatalogScreen> {
                             ? Theme.of(context).colorScheme.onPrimaryContainer
                             : null,
                       ),
-                      label: const Text(
-                        'С фото',
-                        style: TextStyle(fontSize: 12.5),
+                      label: Text(
+                        state.tr('with_photo'),
+                        style: const TextStyle(fontSize: 12.5),
                       ),
                       selected: state.onlyWithPhoto,
                       visualDensity: VisualDensity.compact,
@@ -273,9 +273,9 @@ class _CatalogScreenState extends State<CatalogScreen> {
                       ),
                       label: Text(
                         switch (state.canFilterMode) {
-                          CanFilterMode.withoutCan => 'Без CAN',
-                          CanFilterMode.withCan => 'С CAN',
-                          CanFilterMode.all => 'Все + CAN',
+                          CanFilterMode.withoutCan => state.tr('without_can'),
+                          CanFilterMode.withCan => state.tr('with_can'),
+                          CanFilterMode.all => state.tr('all_plus_can'),
                         },
                         style: const TextStyle(fontSize: 12.5),
                       ),
@@ -287,7 +287,9 @@ class _CatalogScreenState extends State<CatalogScreen> {
                     ActionChip(
                       avatar: const Icon(Icons.filter_list_rounded, size: 16),
                       label: Text(
-                        filterCount > 0 ? 'Фильтры ($filterCount)' : 'Марка / Год',
+                        filterCount > 0
+                            ? '${state.tr('filters')} ($filterCount)'
+                            : state.tr('brand_year'),
                         style: const TextStyle(fontSize: 12.5),
                       ),
                       visualDensity: VisualDensity.compact,
@@ -330,11 +332,11 @@ class _CatalogScreenState extends State<CatalogScreen> {
                         onRefresh: () => state.syncNow(),
                         child: models.isEmpty
                             ? ListView(
-                                children: const [
-                                  SizedBox(height: 120),
+                                children: [
+                                  const SizedBox(height: 120),
                                   Center(
                                     child: Text(
-                                      'Модели не найдены.\nИзмените фильтры или добавьте вручную.',
+                                      state.tr('models_not_found'),
                                       textAlign: TextAlign.center,
                                     ),
                                   ),
@@ -352,6 +354,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
                                     density: state.listDensity,
                                     showPhotos: state.showPhotosInList,
                                     showWireColors: state.showWireColors,
+                                    languageCode: state.languageCode,
                                     onTap: () {
                                       Navigator.push(
                                         context,

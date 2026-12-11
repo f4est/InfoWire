@@ -177,7 +177,7 @@ class BrandModelPickerScreenState extends State<BrandModelPickerScreen> {
             title: Text(
               _selectedBrand ??
                   (_showIncompleteOnly
-                      ? 'Незаполненные карточки'
+                      ? state.tr('incomplete_cards')
                       : state.tr('picker_title')),
             ),
             actions: [
@@ -192,7 +192,7 @@ class BrandModelPickerScreenState extends State<BrandModelPickerScreen> {
                     });
                   },
                   icon: const Icon(Icons.refresh, size: 18),
-                  label: const Text('Сбросить'),
+                  label: Text(state.tr('reset')),
                 ),
             ],
           ),
@@ -205,8 +205,8 @@ class BrandModelPickerScreenState extends State<BrandModelPickerScreen> {
                   onChanged: _onQueryChanged,
                   decoration: InputDecoration(
                     hintText: _selectedBrand == null
-                        ? 'Быстрый поиск (Creta, Camry, Solaris)...'
-                        : 'Фильтр моделей $_selectedBrand...',
+                        ? state.tr('picker_search_hint')
+                        : '$_selectedBrand...',
                     prefixIcon: const Icon(Icons.search),
                     suffixIcon: _query.isNotEmpty
                         ? IconButton(
@@ -252,10 +252,10 @@ class BrandModelPickerScreenState extends State<BrandModelPickerScreen> {
                         ),
                       ),
                       title: Text(
-                        'Незаполненные карточки (${incomplete.length})',
+                        '${state.tr('incomplete_cards')} (${incomplete.length})',
                         style: const TextStyle(fontWeight: FontWeight.w600),
                       ),
-                      subtitle: const Text('Модели без указанных проводов'),
+                      subtitle: Text(state.tr('models_without_wires')),
                       trailing: const Icon(Icons.chevron_right),
                       onTap: _openIncomplete,
                     ),
@@ -268,13 +268,13 @@ class BrandModelPickerScreenState extends State<BrandModelPickerScreen> {
                     children: [
                       ActionChip(
                         avatar: const Icon(Icons.arrow_back, size: 16),
-                        label: const Text('Все марки'),
+                        label: Text(state.tr('all_brands')),
                         onPressed: () => _backToBrands(),
                       ),
                       const SizedBox(width: 8),
                       Chip(
                         backgroundColor: Colors.amber.withValues(alpha: 0.2),
-                        label: Text('Незаполненные (${matchingModels.length})'),
+                        label: Text('${state.tr('incomplete_cards')} (${matchingModels.length})'),
                       ),
                     ],
                   ),
@@ -375,7 +375,7 @@ class BrandModelPickerScreenState extends State<BrandModelPickerScreen> {
           Padding(
             padding: const EdgeInsets.fromLTRB(14, 2, 14, 6),
             child: Text(
-              'Частые марки',
+              state.tr('frequent_brands'),
               style: Theme.of(context).textTheme.labelMedium?.copyWith(
                     color: colors.onSurfaceVariant,
                     fontWeight: FontWeight.w700,
