@@ -268,20 +268,25 @@ class FirestoreSyncService {
     }
   }
 
+  static const _rawBundleUrl =
+      'https://raw.githubusercontent.com/f4est/InfoWire/media/cars_bundle.json';
   static const _cdnBundleUrl =
       'https://cdn.jsdelivr.net/gh/f4est/InfoWire@media/cars_bundle.json';
 
   Future<({List<CarModel> models, int generatedAtMillis})?>
       _tryLoadCdnBundle() async {
-    try {
-      final res = await http
-          .get(Uri.parse(_cdnBundleUrl))
-          .timeout(const Duration(seconds: 12));
-      if (res.statusCode != 200 || res.body.isEmpty) return null;
-      return await compute(_parseCdnBundleIsolate, res.body);
-    } catch (_) {
-      return null;
+    for (final url in [_rawBundleUrl, _cdnBundleUrl]) {
+      try {
+        final res = await http
+            .get(Uri.parse(url))
+            .timeout(const Duration(seconds: 12));
+        if (res.statusCode == 200 && res.body.isNotEmpty) {
+          final parsed = await compute(_parseCdnBundleIsolate, res.body);
+          if (parsed != null && parsed.models.isNotEmpty) return parsed;
+        }
+      } catch (_) {}
     }
+    return null;
   }
 }
 

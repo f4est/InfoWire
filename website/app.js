@@ -449,7 +449,14 @@ function getFilteredModels() {
       m.canWires?.canL?.raw ||
       (Array.isArray(m.starlineSections) && m.starlineSections.length > 0)
     );
-    if (canMode === 'withoutCan' && m.source === 'starline') return false;
+    const hasMainWires = Boolean(
+      m.wires?.starter?.raw ||
+      m.wires?.fuelPump?.raw ||
+      m.wires?.ignition?.raw ||
+      m.wires?.plus?.raw ||
+      m.wires?.minus?.raw
+    );
+    if (canMode === 'withoutCan' && m.source === 'starline' && !m.isManuallyEdited && !hasMainWires) return false;
     if (canMode === 'withCan' && !hasCan) return false;
     if (yMin || yMax) {
       const years = (m.year || '').match(/(19|20)\d{2}/g)?.map(Number) || [];

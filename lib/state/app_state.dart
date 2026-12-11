@@ -844,7 +844,14 @@ class AppState extends ChangeNotifier {
 
     final list = _allModels.where((m) {
       // Cheapest O(1) checks first to skip 3000+ StarLine entries immediately
-      if (_canFilterMode == CanFilterMode.withoutCan && m.source == 'starline') {
+      if (_canFilterMode == CanFilterMode.withoutCan &&
+          m.source == 'starline' &&
+          !m.isManuallyEdited &&
+          m.starter.isEmpty &&
+          m.fuelPump.isEmpty &&
+          m.ignition.isEmpty &&
+          m.plus.isEmpty &&
+          m.minus.isEmpty) {
         return false;
       }
       if (_canFilterMode == CanFilterMode.withCan &&
