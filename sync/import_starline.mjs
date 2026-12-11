@@ -9,6 +9,7 @@ import {
   normalizeText,
   parseFieldWithRaw,
 } from './parser.mjs';
+import { exportCarsBundle } from './export_bundle.mjs';
 
 const STARLINE_API = 'https://can.starline.ru/api/v1';
 const COLLECTION_NAME = 'car_models';
@@ -395,6 +396,7 @@ async function main() {
     console.log(
       `StarLine sync complete in ${durationMs}ms: ${createdCount} created, ${enrichedCount} enriched.`
     );
+    await exportCarsBundle(db, mediaOutputDir);
   } catch (err) {
     const durationMs = Date.now() - startedAt;
     console.error('StarLine sync failed:', err);

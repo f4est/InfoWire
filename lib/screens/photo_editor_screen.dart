@@ -8,7 +8,6 @@ import 'package:path_provider/path_provider.dart';
 enum _EditorTab { crop, markup }
 
 enum EditorTool {
-  select,
   arrow,
   draw,
   rect,
@@ -27,9 +26,18 @@ enum _CropDragMode {
   newRect,
 }
 
+enum _ObjectDragMode {
+  none,
+  move,
+  resizeCorner,
+  arrowStart,
+  arrowEnd,
+}
+
 class _AnnotationItem {
   final EditorTool type;
   final Color color;
+  final Color? backgroundColor;
   final double strokeWidth;
   final List<Offset> points;
   final Offset? start;
@@ -40,6 +48,7 @@ class _AnnotationItem {
   const _AnnotationItem({
     required this.type,
     required this.color,
+    this.backgroundColor,
     required this.strokeWidth,
     this.points = const [],
     this.start,
@@ -67,7 +76,7 @@ class _AnnotationItem {
       case EditorTool.rect:
       case EditorTool.circle:
         if (start == null || end == null) return Rect.zero;
-        return Rect.fromPoints(start!, end!).inflate(10);
+        return Rect.fromPoints(start!, end!).inflate(12);
       case EditorTool.text:
         if (start == null || text == null) return Rect.zero;
         final tp = TextPainter(
@@ -86,16 +95,32 @@ class _AnnotationItem {
           tp.width + 16,
           tp.height + 10,
         );
-      case EditorTool.select:
       case EditorTool.eraser:
         return Rect.zero;
     }
+  }
+
+  bool hitTest(Offset pos) {
+    if (type == EditorTool.arrow && start != null && end != null) {
+      // Distance from point to segment
+      final a = start!;
+      final b = end!;
+      final ab = b - a;
+      final lenSq = ab.dx * ab.dx + ab.dy * ab.dy;
+      if (lenSq < 1) return (pos - a).distance <= 20;
+      final t = (((pos.dx - a.dx) * ab.dx + (pos.dy - a.dy) * ab.dy) / lenSq)
+          .clamp(0.0, 1.0);
+      final proj = Offset(a.dx + t * ab.dx, a.dy + t * ab.dy);
+      return (pos - proj).distance <= 20;
+    }
+    return getBounds().inflate(12).contains(pos);
   }
 
   _AnnotationItem translate(Offset delta) {
     return _AnnotationItem(
       type: type,
       color: color,
+      backgroundColor: backgroundColor,
       strokeWidth: strokeWidth,
       points: points.map((p) => p + delta).toList(),
       start: start != null ? start! + delta : null,
@@ -115,6 +140,7 @@ class _AnnotationItem {
       return _AnnotationItem(
         type: type,
         color: color,
+        backgroundColor: backgroundColor,
         strokeWidth: strokeWidth,
         start: start,
         text: text,
@@ -124,6 +150,7 @@ class _AnnotationItem {
     return _AnnotationItem(
       type: type,
       color: color,
+      backgroundColor: backgroundColor,
       strokeWidth: strokeWidth,
       points: points.map(scalePt).toList(),
       start: start != null ? scalePt(start!) : null,
@@ -133,24 +160,32 @@ class _AnnotationItem {
     );
   }
 
-  _AnnotationItem copyWith({String? text}) {
+  _AnnotationItem copyWith({
+    Color? color,
+    Color? backgroundColor,
+    bool clearBackground = false,
+    Offset? start,
+    Offset? end,
+    String? text,
+  }) {
     return _AnnotationItem(
       type: type,
-      color: color,
+      color: color ?? this.color,
+      backgroundColor:
+          clearBackground ? null : (backgroundColor ?? this.backgroundColor),
       strokeWidth: strokeWidth,
       points: points,
-      start: start,
-      end: end,
+      start: start ?? this.start,
+      end: end ?? this.end,
       text: text ?? this.text,
       textScale: textScale,
     );
   }
 }
 
-/// Xiaomi-inspired photo editor:
-/// - Top bar: Close (X), Undo/Redo, Save
-/// - Bottom tabs: "Обрезка" (L-corner crop, aspect ratios, 90° rotate, flip, fine-angle ruler)
-///   and "Надпись" (floating dock: select/move/scale, arrow, pen, rect, circle, text, eraser)
+/// Xiaomi-inspired photo editor with always-on direct object manipulation
+/// (drag, resize, rotate arrows by endpoints, edit text & background color),
+/// undo/redo, and L-bracket crop + angle ruler.
 class PhotoEditorScreen extends StatefulWidget {
   final File sourceFile;
 
@@ -172,6 +207,7 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
   _EditorTab _tab = _EditorTab.markup;
   EditorTool _tool = EditorTool.arrow;
   Color _activeColor = const Color(0xFFEF4444);
+  Color? _activeTextBg = const Color(0xA6000000);
   double _strokeWidth = 4.5;
   bool _panZoomMode = false;
   bool _isSaving = false;
@@ -179,8 +215,8 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
   // Transform state (crop tab)
   int _quarterTurns = 0;
   bool _flipHorizontal = false;
-  double _fineAngleDeg = 0.0; // -45 .. +45
-  double? _aspectRatio; // null = free
+  double _fineAngleDeg = 0.0;
+  double? _aspectRatio;
   Rect _cropNorm = const Rect.fromLTWH(0.0, 0.0, 1.0, 1.0);
   _CropDragMode _cropDragMode = _CropDragMode.none;
   Offset? _cropDragStartNorm;
@@ -192,7 +228,7 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
   final List<List<_AnnotationItem>> _redoStack = [];
   _AnnotationItem? _draftItem;
   int? _selectedIndex;
-  bool _isResizingSelected = false;
+  _ObjectDragMode _objDragMode = _ObjectDragMode.none;
   Offset? _lastDragPos;
 
   static const _palette = [
@@ -202,6 +238,15 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
     Color(0xFF38BDF8), // cyan
     Colors.white,
     Colors.black,
+  ];
+
+  static const List<Color?> _bgPalette = [
+    null, // transparent
+    Color(0xA6000000), // dark translucent
+    Color(0xE6FFFFFF), // white
+    Color(0xD9EF4444), // red
+    Color(0xD9FBBF24), // amber
+    Color(0xD92563EB), // blue
   ];
 
   bool get _hasCropOrTransform =>
@@ -252,13 +297,26 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
 
   int? _hitTestItem(Offset pos) {
     for (int i = _items.length - 1; i >= 0; i--) {
-      if (_items[i].getBounds().inflate(12).contains(pos)) return i;
+      if (_items[i].hitTest(pos)) return i;
     }
     return null;
   }
 
-  bool _isOnResizeHandle(Offset pos, Rect bounds) =>
-      (pos - bounds.bottomRight).distance <= 24;
+  _ObjectDragMode _detectSelectedHandle(Offset pos, _AnnotationItem item) {
+    if (item.type == EditorTool.arrow &&
+        item.start != null &&
+        item.end != null) {
+      if ((pos - item.end!).distance <= 24) return _ObjectDragMode.arrowEnd;
+      if ((pos - item.start!).distance <= 24) return _ObjectDragMode.arrowStart;
+    } else {
+      final bounds = item.getBounds();
+      if ((pos - bounds.bottomRight).distance <= 24) {
+        return _ObjectDragMode.resizeCorner;
+      }
+    }
+    if (item.hitTest(pos)) return _ObjectDragMode.move;
+    return _ObjectDragMode.none;
+  }
 
   _CropDragMode _detectCropMode(Offset normPos) {
     const hit = 0.08;
@@ -282,10 +340,6 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
     if (_tab != _EditorTab.markup || _panZoomMode) return;
     final pos = details.localPosition;
 
-    if (_tool == EditorTool.text) {
-      await _addTextAt(pos);
-      return;
-    }
     if (_tool == EditorTool.eraser) {
       final hit = _hitTestItem(pos);
       if (hit != null) {
@@ -297,12 +351,21 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
       }
       return;
     }
+
+    // Always allow tapping an existing object to select it (regardless of active tool)
     final hit = _hitTestItem(pos);
-    if (_tool == EditorTool.select || hit != null) {
-      setState(() {
-        _selectedIndex = hit;
-        if (hit != null) _tool = EditorTool.select;
-      });
+    if (hit != null) {
+      setState(() => _selectedIndex = hit);
+      return;
+    }
+
+    if (_selectedIndex != null) {
+      setState(() => _selectedIndex = null);
+      return;
+    }
+
+    if (_tool == EditorTool.text) {
+      await _addTextAt(pos);
     }
   }
 
@@ -333,26 +396,31 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
       return;
     }
 
-    if (_tool == EditorTool.select) {
-      if (_selectedIndex != null && _selectedIndex! < _items.length) {
-        final bounds = _items[_selectedIndex!].getBounds();
-        if (_isOnResizeHandle(pos, bounds)) {
-          _pushUndo();
-          _isResizingSelected = true;
-          _lastDragPos = pos;
-          return;
-        }
-      }
-      final hit = _hitTestItem(pos);
-      setState(() => _selectedIndex = hit);
-      if (hit != null) {
+    // 1) Check selected item handles or body first
+    if (_selectedIndex != null && _selectedIndex! < _items.length) {
+      final mode = _detectSelectedHandle(pos, _items[_selectedIndex!]);
+      if (mode != _ObjectDragMode.none) {
         _pushUndo();
-        _isResizingSelected = false;
+        _objDragMode = mode;
         _lastDragPos = pos;
+        return;
       }
+    }
+
+    // 2) Check if user started dragging directly on any existing object
+    final hit = _hitTestItem(pos);
+    if (hit != null) {
+      _pushUndo();
+      setState(() => _selectedIndex = hit);
+      _objDragMode = _detectSelectedHandle(pos, _items[hit]);
+      if (_objDragMode == _ObjectDragMode.none) {
+        _objDragMode = _ObjectDragMode.move;
+      }
+      _lastDragPos = pos;
       return;
     }
 
+    // 3) Otherwise draw new object on empty space
     if (_tool == EditorTool.draw) {
       setState(() {
         _selectedIndex = null;
@@ -456,22 +524,35 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
       return;
     }
 
-    if (_tool == EditorTool.select &&
+    if (_objDragMode != _ObjectDragMode.none &&
         _selectedIndex != null &&
         _selectedIndex! < _items.length &&
         _lastDragPos != null) {
       final delta = pos - _lastDragPos!;
       _lastDragPos = pos;
       final item = _items[_selectedIndex!];
-      if (_isResizingSelected) {
-        final center = item.getBounds().center;
-        final prevDist = (pos - delta - center).distance.clamp(12.0, 2000.0);
-        final curDist = (pos - center).distance.clamp(12.0, 2000.0);
-        final factor = (curDist / prevDist).clamp(0.85, 1.15);
-        setState(() => _items[_selectedIndex!] = item.scaleAroundCenter(factor));
-      } else {
-        setState(() => _items[_selectedIndex!] = item.translate(delta));
-      }
+      setState(() {
+        switch (_objDragMode) {
+          case _ObjectDragMode.move:
+            _items[_selectedIndex!] = item.translate(delta);
+            break;
+          case _ObjectDragMode.arrowStart:
+            _items[_selectedIndex!] = item.copyWith(start: pos);
+            break;
+          case _ObjectDragMode.arrowEnd:
+            _items[_selectedIndex!] = item.copyWith(end: pos);
+            break;
+          case _ObjectDragMode.resizeCorner:
+            final center = item.getBounds().center;
+            final prevDist = (pos - delta - center).distance.clamp(12.0, 2000.0);
+            final curDist = (pos - center).distance.clamp(12.0, 2000.0);
+            final factor = (curDist / prevDist).clamp(0.85, 1.15);
+            _items[_selectedIndex!] = item.scaleAroundCenter(factor);
+            break;
+          case _ObjectDragMode.none:
+            break;
+        }
+      });
       return;
     }
 
@@ -505,8 +586,8 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
       _cropStartRect = null;
       return;
     }
-    if (_tool == EditorTool.select) {
-      _isResizingSelected = false;
+    if (_objDragMode != _ObjectDragMode.none) {
+      _objDragMode = _ObjectDragMode.none;
       _lastDragPos = null;
       return;
     }
@@ -524,52 +605,127 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
     }
   }
 
-  Future<String?> _promptTextDialog({String initial = ''}) async {
+  Future<({String text, Color color, Color? bg})?> _promptTextDialog({
+    String initial = '',
+    Color? initialColor,
+    Color? initialBg,
+  }) async {
     final ctrl = TextEditingController(text: initial);
-    final text = await showDialog<String>(
+    Color textColor = initialColor ?? _activeColor;
+    Color? bgColor = initialBg ?? _activeTextBg;
+
+    final res = await showDialog<({String text, Color color, Color? bg})>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(initial.isEmpty ? 'Добавить текст' : 'Изменить текст'),
-        content: TextField(
-          controller: ctrl,
-          autofocus: true,
-          decoration: const InputDecoration(
-            hintText: 'Например: CAN-H, +12V, Пин 4',
-            border: OutlineInputBorder(),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          title: Text(initial.isEmpty ? 'Добавить текст' : 'Редактировать текст'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextField(
+                controller: ctrl,
+                autofocus: true,
+                decoration: const InputDecoration(
+                  hintText: 'Например: CAN-H, +12V, Пин 4',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              const SizedBox(height: 12),
+              const Text('Цвет текста:', style: TextStyle(fontSize: 12.5)),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 8,
+                children: _palette.map((c) {
+                  final sel = textColor.toARGB32() == c.toARGB32();
+                  return GestureDetector(
+                    onTap: () => setLocal(() => textColor = c),
+                    child: Container(
+                      width: 26,
+                      height: 26,
+                      decoration: BoxDecoration(
+                        color: c,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: sel ? _xiaomiAmber : Colors.grey,
+                          width: sel ? 3 : 1,
+                        ),
+                      ),
+                    ),
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 12),
+              const Text('Фон текста:', style: TextStyle(fontSize: 12.5)),
+              const SizedBox(height: 6),
+              Wrap(
+                spacing: 8,
+                children: _bgPalette.map((bg) {
+                  final sel = bgColor?.toARGB32() == bg?.toARGB32();
+                  return GestureDetector(
+                    onTap: () => setLocal(() => bgColor = bg),
+                    child: Container(
+                      width: 26,
+                      height: 26,
+                      decoration: BoxDecoration(
+                        color: bg ?? Colors.transparent,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: sel ? _xiaomiAmber : Colors.grey,
+                          width: sel ? 3 : 1,
+                        ),
+                      ),
+                      child: bg == null
+                          ? const Icon(Icons.block, size: 15, color: Colors.grey)
+                          : null,
+                    ),
+                  );
+                }).toList(),
+              ),
+            ],
           ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Отмена'),
+            ),
+            FilledButton(
+              onPressed: () {
+                final txt = ctrl.text.trim();
+                if (txt.isEmpty) {
+                  Navigator.pop(ctx);
+                } else {
+                  Navigator.pop(ctx, (text: txt, color: textColor, bg: bgColor));
+                }
+              },
+              child: const Text('Готово'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: const Text('Отмена'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, ctrl.text.trim()),
-            child: const Text('Готово'),
-          ),
-        ],
       ),
     );
     ctrl.dispose();
-    return text;
+    return res;
   }
 
   Future<void> _addTextAt(Offset pos) async {
-    final text = await _promptTextDialog();
-    if (text != null && text.isNotEmpty) {
+    final res = await _promptTextDialog();
+    if (res != null) {
       _pushUndo();
       setState(() {
+        _activeColor = res.color;
+        _activeTextBg = res.bg;
         _items.add(
           _AnnotationItem(
             type: EditorTool.text,
-            color: _activeColor,
+            color: res.color,
+            backgroundColor: res.bg,
             strokeWidth: _strokeWidth,
             start: pos,
-            text: text,
+            text: res.text,
           ),
         );
         _selectedIndex = _items.length - 1;
-        _tool = EditorTool.select;
       });
     }
   }
@@ -674,9 +830,9 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
   }
 
   Future<void> _saveAndClose() async {
-    if (_tab == _EditorTab.crop && _hasCropOrTransform) {
+    if (_hasCropOrTransform) {
       final ok = await _bakeCropAndTransform();
-      if (ok && mounted) {
+      if (ok && _items.isEmpty && mounted) {
         Navigator.pop(context, _workingFile);
         return;
       }
@@ -685,14 +841,6 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
     if (!_hasChanges) {
       if (mounted) Navigator.pop(context, _workingFile);
       return;
-    }
-
-    if (_hasCropOrTransform) {
-      final ok = await _bakeCropAndTransform();
-      if (ok && mounted) {
-        Navigator.pop(context, _workingFile);
-        return;
-      }
     }
 
     setState(() {
@@ -736,6 +884,14 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
     });
   }
 
+  void _updateSelectedColor(Color color) {
+    if (_selectedIndex == null || _selectedIndex! >= _items.length) return;
+    _pushUndo();
+    setState(() {
+      _items[_selectedIndex!] = _items[_selectedIndex!].copyWith(color: color);
+    });
+  }
+
   void _deleteSelected() {
     if (_selectedIndex == null || _selectedIndex! >= _items.length) return;
     _pushUndo();
@@ -749,10 +905,21 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
     if (_selectedIndex == null || _selectedIndex! >= _items.length) return;
     final item = _items[_selectedIndex!];
     if (item.type != EditorTool.text) return;
-    final next = await _promptTextDialog(initial: item.text ?? '');
-    if (next != null && next.isNotEmpty) {
+    final res = await _promptTextDialog(
+      initial: item.text ?? '',
+      initialColor: item.color,
+      initialBg: item.backgroundColor,
+    );
+    if (res != null) {
       _pushUndo();
-      setState(() => _items[_selectedIndex!] = item.copyWith(text: next));
+      setState(() {
+        _items[_selectedIndex!] = item.copyWith(
+          text: res.text,
+          color: res.color,
+          backgroundColor: res.bg,
+          clearBackground: res.bg == null,
+        );
+      });
     }
   }
 
@@ -768,7 +935,7 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
       body: SafeArea(
         child: Column(
           children: [
-            // Xiaomi-style minimal top bar: Close | Undo Redo | Save
+            // Xiaomi-style minimal top bar
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
               child: Row(
@@ -947,7 +1114,7 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
                     ),
                     if (selectedItem.type == EditorTool.text)
                       IconButton(
-                        tooltip: 'Изменить текст',
+                        tooltip: 'Текст, цвет и фон',
                         icon: const Icon(Icons.edit_outlined,
                             color: _xiaomiAmber, size: 20),
                         onPressed: _editSelectedText,
@@ -962,8 +1129,7 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
                 ),
               ),
 
-            // Contextual bottom controls per tab
-            if (_tab == _EditorTab.crop) _buildCropPanel() else _buildMarkupPanel(),
+            if (_tab == _EditorTab.crop) _buildCropPanel() else _buildMarkupPanel(selectedItem),
 
             // Bottom main tabs ("Обрезка" | "Надпись")
             Padding(
@@ -1045,7 +1211,6 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
             ],
           ),
         ),
-        // Fine angle tick ruler (-45..+45)
         GestureDetector(
           behavior: HitTestBehavior.opaque,
           onHorizontalDragUpdate: (d) {
@@ -1106,18 +1271,22 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
     );
   }
 
-  Widget _buildMarkupPanel() {
+  Widget _buildMarkupPanel(_AnnotationItem? selectedItem) {
+    final currentColor = selectedItem?.color ?? _activeColor;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (_tool != EditorTool.select && _tool != EditorTool.eraser)
+        if (_tool != EditorTool.eraser)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 4),
             child: Row(
               children: [
                 for (final c in _palette)
                   GestureDetector(
-                    onTap: () => setState(() => _activeColor = c),
+                    onTap: () {
+                      setState(() => _activeColor = c);
+                      if (selectedItem != null) _updateSelectedColor(c);
+                    },
                     child: Container(
                       width: 24,
                       height: 24,
@@ -1126,10 +1295,12 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
                         color: c,
                         shape: BoxShape.circle,
                         border: Border.all(
-                          color: _activeColor == c
+                          color: currentColor.toARGB32() == c.toARGB32()
                               ? _xiaomiAmber
                               : Colors.white24,
-                          width: _activeColor == c ? 2.5 : 1,
+                          width: currentColor.toARGB32() == c.toARGB32()
+                              ? 2.5
+                              : 1,
                         ),
                       ),
                     ),
@@ -1153,7 +1324,7 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
               ],
             ),
           ),
-        // Floating Xiaomi-style rounded dock
+        // Floating Xiaomi-style rounded dock (without separate Move button; move/resize is always active!)
         Container(
           margin: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
@@ -1165,15 +1336,6 @@ class _PhotoEditorScreenState extends State<PhotoEditorScreen> {
             scrollDirection: Axis.horizontal,
             child: Row(
               children: [
-                _DockIconBtn(
-                  icon: Icons.open_with_rounded,
-                  label: 'Сдвиг',
-                  selected: _tool == EditorTool.select,
-                  onTap: () => setState(() {
-                    _panZoomMode = false;
-                    _tool = EditorTool.select;
-                  }),
-                ),
                 _DockIconBtn(
                   icon: Icons.north_east_rounded,
                   label: 'Стрелка',
@@ -1342,8 +1504,8 @@ class _DockIconBtn extends StatelessWidget {
     return GestureDetector(
       onTap: onTap,
       child: Container(
-        margin: const EdgeInsets.symmetric(horizontal: 4),
-        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+        margin: const EdgeInsets.symmetric(horizontal: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
         decoration: BoxDecoration(
           color: selected
               ? _PhotoEditorScreenState._xiaomiAmber.withValues(alpha: 0.2)
@@ -1355,7 +1517,7 @@ class _DockIconBtn extends StatelessWidget {
           children: [
             Icon(
               icon,
-              size: 21,
+              size: 22,
               color: selected
                   ? _PhotoEditorScreenState._xiaomiAmber
                   : Colors.white70,
@@ -1440,7 +1602,6 @@ class _XiaomiCropOverlayPainter extends CustomPainter {
       Paint()..color = Colors.black.withValues(alpha: 0.58),
     );
 
-    // Subtle border + 3x3 rule-of-thirds grid
     final gridPaint = Paint()
       ..color = Colors.white.withValues(alpha: 0.32)
       ..style = PaintingStyle.stroke
@@ -1467,23 +1628,18 @@ class _XiaomiCropOverlayPainter extends CustomPainter {
       gridPaint,
     );
 
-    // Xiaomi-style white L-shaped corner brackets
     final bracketPaint = Paint()
       ..color = Colors.white
       ..style = PaintingStyle.stroke
       ..strokeWidth = 3.5
       ..strokeCap = StrokeCap.square;
     const len = 18.0;
-    // Top-left
     canvas.drawLine(r.topLeft, r.topLeft + const Offset(len, 0), bracketPaint);
     canvas.drawLine(r.topLeft, r.topLeft + const Offset(0, len), bracketPaint);
-    // Top-right
     canvas.drawLine(r.topRight, r.topRight + const Offset(-len, 0), bracketPaint);
     canvas.drawLine(r.topRight, r.topRight + const Offset(0, len), bracketPaint);
-    // Bottom-left
     canvas.drawLine(r.bottomLeft, r.bottomLeft + const Offset(len, 0), bracketPaint);
     canvas.drawLine(r.bottomLeft, r.bottomLeft + const Offset(0, -len), bracketPaint);
-    // Bottom-right
     canvas.drawLine(r.bottomRight, r.bottomRight + const Offset(-len, 0), bracketPaint);
     canvas.drawLine(r.bottomRight, r.bottomRight + const Offset(0, -len), bracketPaint);
   }
@@ -1507,21 +1663,36 @@ class _EditorCanvasPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     for (int i = 0; i < items.length; i++) {
-      _drawItem(canvas, items[i]);
+      final item = items[i];
+      _drawItem(canvas, item);
       if (i == selectedIndex) {
-        final b = items[i].getBounds();
-        canvas.drawRect(
-          b,
-          Paint()
-            ..color = _PhotoEditorScreenState._xiaomiAmber
+        if (item.type == EditorTool.arrow &&
+            item.start != null &&
+            item.end != null) {
+          final handlePaint = Paint()..color = _PhotoEditorScreenState._xiaomiAmber;
+          final borderPaint = Paint()
+            ..color = Colors.black
             ..style = PaintingStyle.stroke
-            ..strokeWidth = 1.8,
-        );
-        canvas.drawCircle(
-          b.bottomRight,
-          7,
-          Paint()..color = _PhotoEditorScreenState._xiaomiAmber,
-        );
+            ..strokeWidth = 2;
+          for (final pt in [item.start!, item.end!]) {
+            canvas.drawCircle(pt, 8, handlePaint);
+            canvas.drawCircle(pt, 8, borderPaint);
+          }
+        } else {
+          final b = item.getBounds();
+          canvas.drawRect(
+            b,
+            Paint()
+              ..color = _PhotoEditorScreenState._xiaomiAmber
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = 1.8,
+          );
+          canvas.drawCircle(
+            b.bottomRight,
+            7,
+            Paint()..color = _PhotoEditorScreenState._xiaomiAmber,
+          );
+        }
       }
     }
     if (draft != null) {
@@ -1588,26 +1759,27 @@ class _EditorCanvasPainter extends CustomPainter {
               color: item.color,
               fontSize: (16 + item.strokeWidth) * item.textScale,
               fontWeight: FontWeight.w800,
-              shadows: const [
-                Shadow(color: Colors.black, blurRadius: 4),
-              ],
+              shadows: item.backgroundColor == null
+                  ? const [Shadow(color: Colors.black, blurRadius: 5)]
+                  : null,
             ),
           ),
           textDirection: TextDirection.ltr,
         )..layout();
-        final bgRect = Rect.fromLTWH(
-          item.start!.dx - 8,
-          item.start!.dy - 5,
-          tp.width + 16,
-          tp.height + 10,
-        );
-        canvas.drawRRect(
-          RRect.fromRectAndRadius(bgRect, const Radius.circular(8)),
-          Paint()..color = Colors.black.withValues(alpha: 0.65),
-        );
+        if (item.backgroundColor != null) {
+          final bgRect = Rect.fromLTWH(
+            item.start!.dx - 8,
+            item.start!.dy - 5,
+            tp.width + 16,
+            tp.height + 10,
+          );
+          canvas.drawRRect(
+            RRect.fromRectAndRadius(bgRect, const Radius.circular(8)),
+            Paint()..color = item.backgroundColor!,
+          );
+        }
         tp.paint(canvas, item.start!);
         break;
-      case EditorTool.select:
       case EditorTool.eraser:
         break;
     }

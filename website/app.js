@@ -15,6 +15,7 @@ import {
   serverTimestamp,
   setDoc,
   startAfter,
+  Timestamp,
   where,
 } from 'https://www.gstatic.com/firebasejs/11.1.0/firebase-firestore.js';
 
@@ -314,17 +315,53 @@ async function tryRestoreSession() {
 }
 
 async function loadData() {
-  const [carsSnap, trackersSnap, logosSnap] = await Promise.all([
-    getDocs(collection(db, 'car_models')),
-    getDocs(collection(db, 'tracker_guides')),
-    getDocs(collection(db, 'brand_logos')),
-  ]);
-  allModels = carsSnap.docs.map((d) => ({ docId: d.id, ...d.data() }));
-  trackerGuides = trackersSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
-  brandLogos = {};
-  logosSnap.docs.forEach((d) => {
-    if (d.data().photoUrl) brandLogos[d.id] = d.data().photoUrl;
-  });
+  let loadedFromBundle = false;
+  let bundleTs = 0;
+  try {
+    const res = await fetch('https://cdn.jsdelivr.net/gh/f4est/InfoWire@media/cars_bundle.json');
+    if (res.ok) {
+      const bundle = await res.json();
+      if (Array.isArray(bundle?.models) && bundle.models.length > 0) {
+        allModels = bundle.models;
+        trackerGuides = Array.isArray(bundle.trackers) ? bundle.trackers : [];
+        brandLogos = bundle.brandLogos || {};
+        bundleTs = Number(bundle.generatedAtMillis || 0);
+        loadedFromBundle = true;
+      }
+    }
+  } catch {
+    // Fallback to Firestore below
+  }
+
+  if (loadedFromBundle && bundleTs > 0) {
+    try {
+      const deltaSnap = await getDocs(
+        query(
+          collection(db, 'car_models'),
+          where('updatedAt', '>', Timestamp.fromMillis(Math.max(0, bundleTs - 60000)))
+        )
+      );
+      if (!deltaSnap.empty) {
+        const map = new Map(allModels.map((m) => [m.docId, m]));
+        deltaSnap.docs.forEach((d) => map.set(d.id, { docId: d.id, ...d.data() }));
+        allModels = Array.from(map.values());
+      }
+    } catch {
+      // Ignore delta errors if offline
+    }
+  } else {
+    const [carsSnap, trackersSnap, logosSnap] = await Promise.all([
+      getDocs(collection(db, 'car_models')),
+      getDocs(collection(db, 'tracker_guides')),
+      getDocs(collection(db, 'brand_logos')),
+    ]);
+    allModels = carsSnap.docs.map((d) => ({ docId: d.id, ...d.data() }));
+    trackerGuides = trackersSnap.docs.map((d) => ({ id: d.id, ...d.data() }));
+    brandLogos = {};
+    logosSnap.docs.forEach((d) => {
+      if (d.data().photoUrl) brandLogos[d.id] = d.data().photoUrl;
+    });
+  }
 
   populateFilterSelects();
   renderCatalog();

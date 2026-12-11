@@ -4,6 +4,7 @@ import admin from 'firebase-admin';
 import { google } from 'googleapis';
 import sharp from 'sharp';
 import { processMediaCleanupQueue } from './cloudinary_cleanup.mjs';
+import { exportCarsBundle, exportSheetPreview } from './export_bundle.mjs';
 import { parseSheetRows } from './parser.mjs';
 
 const DEFAULT_SHEET_ID = '1jLMBTDSfWqem3b1jXc0EQZnjwGkroBJp9j3HPztCTNc';
@@ -201,10 +202,16 @@ async function main() {
     )
       .map((s) => String(s).trim().toLowerCase())
       .filter(Boolean);
+    const ignoredDocIds = new Set(
+      (Array.isArray(importCfg.ignoredDocIds) ? importCfg.ignoredDocIds : [])
+        .map((s) => String(s).trim())
+        .filter(Boolean)
+    );
 
     const rows = await fetchSheetValues(googleCreds, sheetId, sheetRange);
     const allParsed = parseSheetRows(rows);
     const records = allParsed.filter((r) => {
+      if (ignoredDocIds.has(r.docId)) return false;
       if (ignoredBrands.has(r.brandNormalized)) return false;
       if (
         ignoredModels.some(
@@ -407,6 +414,8 @@ async function main() {
       `Sync complete in ${durationMs}ms: ${upsertedCount} upserted, ${preservedManualCount} manual preserved.`
     );
 
+    await exportSheetPreview(mediaOutputDir, allParsed);
+    await exportCarsBundle(db, mediaOutputDir);
     await processMediaCleanupQueue(db);
   } catch (err) {
     const durationMs = Date.now() - startedAt;

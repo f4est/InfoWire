@@ -1,6 +1,9 @@
+import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart';
+import 'package:http/http.dart' as http;
 import '../models/car_model.dart';
 import '../models/tracker_guide.dart';
 import 'local_cache_service.dart';
@@ -80,7 +83,25 @@ class FirestoreSyncService {
 
     try {
       final db = FirebaseFirestore.instance;
-      final lastSync = forceFull ? 0 : await _cache.getLastSyncMillis();
+      var lastSync = forceFull ? 0 : await _cache.getLastSyncMillis();
+      final baseMap = <String, CarModel>{
+        if (!forceFull)
+          for (final m in currentModels) m.docId: m,
+      };
+
+      // When initial cache is empty (or forceFull), load the free jsDelivr CDN
+      // snapshot first (0 Firestore reads for 3300+ cars) and only fetch deltas!
+      if (lastSync == 0) {
+        final bundle = await _tryLoadCdnBundle();
+        if (bundle != null && bundle.models.isNotEmpty) {
+          for (final m in bundle.models) {
+            baseMap[m.docId] = m;
+          }
+          if (bundle.generatedAtMillis > 0) {
+            lastSync = bundle.generatedAtMillis;
+          }
+        }
+      }
 
       Query<Map<String, dynamic>> query = db.collection(_collection);
       if (lastSync > 0) {
@@ -92,26 +113,25 @@ class FirestoreSyncService {
       }
 
       final snapshot = await query.get(const GetOptions(source: Source.serverAndCache));
-      if (snapshot.docs.isEmpty && !forceFull) {
-        await _cache.setLastSyncMillis(DateTime.now().millisecondsSinceEpoch);
-        return SyncResult(models: currentModels, updatedCount: 0);
+      if (snapshot.docs.isEmpty && baseMap.isNotEmpty && !forceFull) {
+        final list = baseMap.values.toList();
+        await _cache.saveCachedModels(list);
+        await _cache.setLastSyncMillis(
+          lastSync > 0 ? lastSync : DateTime.now().millisecondsSinceEpoch,
+        );
+        return SyncResult(models: list, updatedCount: 0);
       }
-
-      final map = <String, CarModel>{
-        if (!forceFull)
-          for (final m in currentModels) m.docId: m,
-      };
 
       int maxUpdated = lastSync;
       for (final doc in snapshot.docs) {
         final model = CarModel.fromMap(doc.data(), fallbackId: doc.id);
-        map[model.docId] = model;
+        baseMap[model.docId] = model;
         if (model.updatedAtMillis > maxUpdated) {
           maxUpdated = model.updatedAtMillis;
         }
       }
 
-      final merged = map.values.toList()
+      final merged = baseMap.values.toList()
         ..sort((a, b) {
           final brandCmp = a.brandNormalized.compareTo(b.brandNormalized);
           if (brandCmp != 0) return brandCmp;
@@ -247,4 +267,37 @@ class FirestoreSyncService {
       return 'Ошибка удаления: $e';
     }
   }
+
+  static const _cdnBundleUrl =
+      'https://cdn.jsdelivr.net/gh/f4est/InfoWire@media/cars_bundle.json';
+
+  Future<({List<CarModel> models, int generatedAtMillis})?>
+      _tryLoadCdnBundle() async {
+    try {
+      final res = await http
+          .get(Uri.parse(_cdnBundleUrl))
+          .timeout(const Duration(seconds: 12));
+      if (res.statusCode != 200 || res.body.isEmpty) return null;
+      return await compute(_parseCdnBundleIsolate, res.body);
+    } catch (_) {
+      return null;
+    }
+  }
+}
+
+({List<CarModel> models, int generatedAtMillis})? _parseCdnBundleIsolate(
+  String body,
+) {
+  final decoded = jsonDecode(body);
+  if (decoded is! Map) return null;
+  final rawModels = decoded['models'];
+  if (rawModels is! List) return null;
+  final genMs = (decoded['generatedAtMillis'] is num)
+      ? (decoded['generatedAtMillis'] as num).toInt()
+      : 0;
+  final models = rawModels
+      .whereType<Map>()
+      .map((m) => CarModel.fromMap(Map<String, dynamic>.from(m)))
+      .toList();
+  return (models: models, generatedAtMillis: genMs);
 }
