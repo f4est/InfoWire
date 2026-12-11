@@ -4,12 +4,14 @@ import 'package:flutter/material.dart';
 import '../l10n/app_strings.dart';
 import '../models/app_user.dart';
 import '../models/car_model.dart';
+import '../models/pending_change.dart';
 import '../models/tracker_guide.dart';
 import '../services/app_update_service.dart';
 import '../services/auth_service.dart';
 import '../services/brand_logo_service.dart';
 import '../services/firestore_sync_service.dart';
 import '../services/local_cache_service.dart';
+import '../utils/contribution_scoring.dart';
 import '../utils/normalizer.dart';
 
 enum SortMode {
@@ -82,6 +84,8 @@ class AppState extends ChangeNotifier {
   double _fontScale = 1.0;
   bool _autoSyncOnResume = true;
   bool _watermarkEnabled = false;
+  double _discountPointsPerPercent = 1.5;
+  List<PendingChange> _myApprovedContributions = [];
   bool _isOffline = false;
 
   // Multi-select include/exclude filters
@@ -134,6 +138,12 @@ class AppState extends ChangeNotifier {
       !((_currentUser?.isSuperAdmin ?? false) || permissions.canScreenshot);
   bool get effectiveWatermarkEnabled => _watermarkEnabled;
   bool get rawWatermarkEnabled => _watermarkEnabled;
+  double get discountPointsPerPercent => _discountPointsPerPercent;
+  List<PendingChange> get myApprovedContributions => _myApprovedContributions;
+  int get myContributionPoints =>
+      _myApprovedContributions.fold<int>(0, (sum, c) => sum + c.effectivePoints);
+  int get myDiscountPercent =>
+      calculateDiscountPercent(myContributionPoints, _discountPointsPerPercent);
 
   String tr(String key) => AppStrings.get(_languageCode, key);
 
@@ -205,6 +215,8 @@ class AppState extends ChangeNotifier {
       _fontScale = await cacheService.getFontScale();
       _autoSyncOnResume = await cacheService.getAutoSyncOnResume();
       _watermarkEnabled = await cacheService.getWatermarkEnabled();
+      _discountPointsPerPercent =
+          await cacheService.getDiscountPointsPerPercent();
 
       _allModels = await cacheService.loadCachedModels();
       _trackerGuides = await cacheService.loadCachedTrackers();
@@ -260,6 +272,7 @@ class AppState extends ChangeNotifier {
     }
     if (_currentUser != null && syncService.isFirebaseReady) {
       _startRealtimeListeners();
+      unawaited(refreshMyContributions());
     }
     unawaited(checkForAppUpdate(silent: true));
   }
@@ -452,6 +465,36 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  Future<void> setDiscountPointsPerPercent(double k) async {
+    final safeK = k > 0 ? k : 1.5;
+    _discountPointsPerPercent = safeK;
+    notifyListeners();
+    await cacheService.setDiscountPointsPerPercent(safeK);
+    if (syncService.isFirebaseReady) {
+      try {
+        await FirebaseFirestore.instance
+            .collection('app_settings')
+            .doc('global')
+            .set(
+          {
+            'discountPointsPerPercent': safeK,
+            'updatedBy': _currentUser?.login ?? '',
+            'updatedAt': FieldValue.serverTimestamp(),
+          },
+          SetOptions(merge: true),
+        );
+      } catch (_) {}
+    }
+  }
+
+  Future<void> refreshMyContributions() async {
+    final login = _currentUser?.login ?? '';
+    if (login.isEmpty || !syncService.isFirebaseReady) return;
+    final items = await authService.fetchApprovedContributions(proposedBy: login);
+    _myApprovedContributions = items;
+    notifyListeners();
+  }
+
   Future<void> login(String loginText, String password) async {
     await syncService.initFirebase();
     final user = await authService.login(loginText, password);
@@ -460,6 +503,7 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     await syncNow(silent: true);
     _startRealtimeListeners();
+    unawaited(refreshMyContributions());
   }
 
   Future<void> logout() async {
@@ -467,6 +511,7 @@ class AppState extends ChangeNotifier {
     await _stopRealtimeListeners();
     _currentUser = null;
     _pendingCount = 0;
+    _myApprovedContributions = [];
     await authService.applyScreenProtection(true);
     notifyListeners();
     await authService.clearSessionLogin();
@@ -556,6 +601,7 @@ class AppState extends ChangeNotifier {
     notifyListeners();
     if (_currentUser != null && syncService.isFirebaseReady) {
       _startRealtimeListeners();
+      unawaited(refreshMyContributions());
     }
     return result.updatedCount;
   }
@@ -671,12 +717,24 @@ class AppState extends ChangeNotifier {
           .listen(
         (doc) async {
           if (!doc.exists || doc.data() == null) return;
-          final enabled = doc.data()!['watermarkEnabled'] == true;
+          final data = doc.data()!;
+          var changed = false;
+          final enabled = data['watermarkEnabled'] == true;
           if (_watermarkEnabled != enabled) {
             _watermarkEnabled = enabled;
             await cacheService.setWatermarkEnabled(enabled);
-            notifyListeners();
+            changed = true;
           }
+          final rawK = data['discountPointsPerPercent'];
+          if (rawK is num && rawK > 0) {
+            final k = rawK.toDouble();
+            if ((_discountPointsPerPercent - k).abs() > 0.0001) {
+              _discountPointsPerPercent = k;
+              await cacheService.setDiscountPointsPerPercent(k);
+              changed = true;
+            }
+          }
+          if (changed) notifyListeners();
         },
         onError: (_) {},
       );

@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/app_user.dart';
 import '../models/car_model.dart';
 import '../models/pending_change.dart';
+import '../utils/contribution_scoring.dart';
 import '../utils/local_cipher.dart';
 import '../utils/normalizer.dart';
 
@@ -628,14 +629,49 @@ class AuthService {
     return list.take(30).toList();
   }
 
+  Future<List<PendingChange>> fetchApprovedContributions({
+    String? proposedBy,
+  }) async {
+    try {
+      Query<Map<String, dynamic>> q = FirebaseFirestore.instance
+          .collection(_pendingCollection)
+          .where('status', isEqualTo: 'approved');
+      if (proposedBy != null && proposedBy.trim().isNotEmpty) {
+        q = q.where('proposedBy', isEqualTo: proposedBy.trim());
+      }
+      final snap = await q.get();
+      final list = snap.docs
+          .map((d) => PendingChange.fromMap(d.id, d.data()))
+          .toList()
+        ..sort((a, b) {
+          final bt = b.reviewedAtMillis > 0 ? b.reviewedAtMillis : b.createdAtMillis;
+          final at = a.reviewedAtMillis > 0 ? a.reviewedAtMillis : a.createdAtMillis;
+          return bt.compareTo(at);
+        });
+      return list;
+    } catch (_) {
+      return [];
+    }
+  }
+
   Future<void> approvePendingChange({
     required PendingChange change,
     required String adminLogin,
+    int? overridePoints,
   }) async {
     final db = FirebaseFirestore.instance;
     final carPayload = change.car.toFirestoreMap()
       ..['updatedAt'] = FieldValue.serverTimestamp()
       ..['approvedBy'] = adminLogin;
+
+    final autoTier = evaluateCarContribution(change.car);
+    final points = (overridePoints != null && overridePoints > 0)
+        ? overridePoints
+        : autoTier.points;
+    final tier = overridePoints != null && overridePoints > 0
+        ? ContributionTier.fromPoints(points)
+        : autoTier;
+    final nowMillis = DateTime.now().millisecondsSinceEpoch;
 
     await db
         .collection(_carCollection)
@@ -647,6 +683,9 @@ class AuthService {
         'status': 'approved',
         'reviewedBy': adminLogin,
         'reviewedAt': FieldValue.serverTimestamp(),
+        'reviewedAtMillis': nowMillis,
+        'awardedPoints': points,
+        'contributionTier': tier.name,
       },
       SetOptions(merge: true),
     );
@@ -654,7 +693,8 @@ class AuthService {
     await logAudit(
       actorLogin: adminLogin,
       action: 'Одобрил заявку',
-      target: '${change.car.displayTitle} (от ${change.proposedBy})',
+      target:
+          '${change.car.displayTitle} (от ${change.proposedBy}, +$points очк.)',
     );
   }
 

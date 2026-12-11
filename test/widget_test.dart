@@ -4,6 +4,7 @@ import 'package:infowire/models/app_user.dart';
 import 'package:infowire/models/car_model.dart';
 import 'package:infowire/models/tracker_guide.dart';
 import 'package:infowire/services/auth_service.dart';
+import 'package:infowire/utils/contribution_scoring.dart';
 import 'package:infowire/utils/local_cipher.dart';
 import 'package:infowire/utils/normalizer.dart';
 import 'package:infowire/utils/wire_colors.dart';
@@ -325,5 +326,60 @@ void main() {
     });
     expect(fullUser.isDeviceAllowed('dev_2'), isTrue);
     expect(fullUser.isDeviceAllowed('dev_3'), isFalse); // 2/2 slots used
+  });
+
+  test('evaluateCarContribution scores full (3), partial (2), and CAN-only (1)',
+      () {
+    final fullCar = CarModel.fromMap({
+      'brand': 'Toyota',
+      'model': 'Camry',
+      'side': {'raw': 'левый порог'},
+      'wires': {
+        'fuelPump': {'raw': 'черный'},
+        'ignition': {'raw': 'желтый'},
+        'plus': {'raw': 'красный'},
+        'minus': {'raw': 'коричневый'},
+      },
+      'canWires': {
+        'canH': {'raw': 'белый'},
+        'canL': {'raw': 'синий'},
+      },
+    });
+    expect(evaluateCarContribution(fullCar), ContributionTier.full);
+    expect(evaluateCarContribution(fullCar).points, 3);
+
+    final partialCar = CarModel.fromMap({
+      'brand': 'Hyundai',
+      'model': 'Solaris',
+      'side': {'raw': 'за блоком'},
+      'wires': {
+        'ignition': {'raw': 'синий'},
+        'plus': {'raw': 'красный'},
+        'minus': {'raw': 'черный'},
+      },
+    });
+    expect(evaluateCarContribution(partialCar), ContributionTier.partial);
+    expect(evaluateCarContribution(partialCar).points, 2);
+
+    final canOnlyCar = CarModel.fromMap({
+      'brand': 'Kia',
+      'model': 'K5',
+      'side': {'raw': 'OBD2'},
+      'canWires': {
+        'canH': {'raw': 'зеленый'},
+        'canL': {'raw': 'оранжевый'},
+      },
+    });
+    expect(evaluateCarContribution(canOnlyCar), ContributionTier.canOnly);
+    expect(evaluateCarContribution(canOnlyCar).points, 1);
+  });
+
+  test('calculateDiscountPercent applies S = min(50, floor(P / K))', () {
+    expect(calculateDiscountPercent(0, 1.5), 0);
+    expect(calculateDiscountPercent(3, 1.5), 2);
+    expect(calculateDiscountPercent(4, 1.5), 2); // floor(4 / 1.5) = 2
+    expect(calculateDiscountPercent(5, 2.0), 2);
+    expect(calculateDiscountPercent(90, 1.5), 50); // capped at 50%
+    expect(calculateDiscountPercent(10, 0), 0);
   });
 }

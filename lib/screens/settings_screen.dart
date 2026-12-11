@@ -386,6 +386,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ],
 
               if (user != null && !user.isRoot) ...[
+                _ContributionDiscountCard(state: state),
+                const SizedBox(height: 12),
                 TariffsAndContactCard(
                   loginName: user.login,
                   isRenewal: true,
@@ -597,7 +599,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       label: '${(state.fontScale * 100).round()}%',
                       onChanged: state.setFontScale,
                     ),
-                    if (isAdmin)
+                    if (isAdmin) ...[
                       SwitchListTile(
                         contentPadding: EdgeInsets.zero,
                         dense: true,
@@ -606,6 +608,27 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         value: state.rawWatermarkEnabled,
                         onChanged: state.setWatermarkEnabled,
                       ),
+                      const Divider(height: 16),
+                      ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        dense: true,
+                        leading: Icon(
+                          Icons.percent_rounded,
+                          color: colors.primary,
+                        ),
+                        title: const Text(
+                          'Коэффициент скидки (K)',
+                          style: TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        subtitle: Text(
+                          'S = min(50, floor(P / K)) • сейчас K = ${state.discountPointsPerPercent.toStringAsFixed(state.discountPointsPerPercent == state.discountPointsPerPercent.roundToDouble() ? 0 : 2)} очк. за 1%',
+                        ),
+                        trailing: FilledButton.tonal(
+                          onPressed: () => _showEditDiscountKDialog(context, state),
+                          child: const Text('Изменить'),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -857,6 +880,215 @@ class _SectionHeader extends StatelessWidget {
               ),
         ),
       ],
+    );
+  }
+}
+
+Future<void> _showEditDiscountKDialog(
+  BuildContext context,
+  AppState state,
+) async {
+  final ctrl = TextEditingController(
+    text: state.discountPointsPerPercent.toString(),
+  );
+  await showDialog<void>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('Коэффициент скидки (K)'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const Text(
+            'Формула: S = min(50, floor(P / K)), где P — накопленные очки, K — очков за 1% скидки.',
+            style: TextStyle(fontSize: 12.5),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: ctrl,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: const InputDecoration(
+              labelText: 'Значение K (например, 1.5 или 2)',
+              border: OutlineInputBorder(),
+              isDense: true,
+            ),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            children: [1.0, 1.5, 2.0, 2.5].map((preset) {
+              return ActionChip(
+                label: Text('K = $preset'),
+                onPressed: () => ctrl.text = preset.toString(),
+              );
+            }).toList(),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(ctx),
+          child: const Text('Отмена'),
+        ),
+        FilledButton(
+          onPressed: () async {
+            final parsed = double.tryParse(ctrl.text.trim().replaceAll(',', '.'));
+            if (parsed == null || parsed <= 0) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Введите число больше 0')),
+              );
+              return;
+            }
+            await state.setDiscountPointsPerPercent(parsed);
+            if (ctx.mounted) Navigator.pop(ctx);
+          },
+          child: const Text('Сохранить'),
+        ),
+      ],
+    ),
+  );
+  ctrl.dispose();
+}
+
+class _ContributionDiscountCard extends StatelessWidget {
+  final AppState state;
+
+  const _ContributionDiscountCard({required this.state});
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final items = state.myApprovedContributions;
+    final points = state.myContributionPoints;
+    final discount = state.myDiscountPercent;
+    final k = state.discountPointsPerPercent;
+    final kLabel = k == k.roundToDouble() ? k.toInt().toString() : k.toString();
+
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: colors.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(
+          color: colors.outlineVariant.withValues(alpha: 0.45),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.stars_rounded, size: 19, color: colors.primary),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text(
+                  'Мои баллы и скидка',
+                  style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
+                ),
+              ),
+              IconButton(
+                icon: const Icon(Icons.refresh_rounded, size: 18),
+                tooltip: 'Обновить баллы',
+                visualDensity: VisualDensity.compact,
+                onPressed: state.refreshMyContributions,
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Expanded(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: colors.primary.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Скидка',
+                        style: TextStyle(fontSize: 11.5, color: colors.onSurfaceVariant),
+                      ),
+                      Text(
+                        '$discount%',
+                        style: TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                          color: colors.primary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: colors.surfaceContainerHigh.withValues(alpha: 0.7),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Очки (P)',
+                        style: TextStyle(fontSize: 11.5, color: colors.onSurfaceVariant),
+                      ),
+                      Text(
+                        '$points очк.',
+                        style: const TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  decoration: BoxDecoration(
+                    color: colors.surfaceContainerHigh.withValues(alpha: 0.7),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Одобрено',
+                        style: TextStyle(fontSize: 11.5, color: colors.onSurfaceVariant),
+                      ),
+                      Text(
+                        '${items.length} авто',
+                        style: const TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(
+            'Полная карточка = 3 очк. • Частичная = 2 очк. • Только CAN = 1 очк.\n'
+            'Потолок скидки: 50% (сейчас K = $kLabel очк. за 1%, только одобренные модератором).',
+            style: TextStyle(
+              fontSize: 11.5,
+              color: colors.onSurfaceVariant,
+              height: 1.35,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

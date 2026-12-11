@@ -49,6 +49,7 @@ class LocalCacheService {
   static const _keyFontScale = 'app_font_scale';
   static const _keyAutoSyncOnResume = 'app_auto_sync_resume';
   static const _keyWatermarkEnabled = 'app_watermark_enabled';
+  static const _keyDiscountK = 'app_discount_k';
 
   Future<String> _getDeviceSecret() async {
     final prefs = await SharedPreferences.getInstance();
@@ -264,6 +265,17 @@ class LocalCacheService {
   Future<void> setWatermarkEnabled(bool enabled) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_keyWatermarkEnabled, enabled);
+  }
+
+  Future<double> getDiscountPointsPerPercent() async {
+    final prefs = await SharedPreferences.getInstance();
+    final v = prefs.getDouble(_keyDiscountK) ?? 1.5;
+    return v > 0 ? v : 1.5;
+  }
+
+  Future<void> setDiscountPointsPerPercent(double k) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setDouble(_keyDiscountK, k > 0 ? k : 1.5);
   }
 
   Future<File> _getTrackersCacheFile() async {

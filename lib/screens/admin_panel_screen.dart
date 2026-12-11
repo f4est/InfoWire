@@ -6,6 +6,7 @@ import '../models/app_user.dart';
 import '../models/car_model.dart';
 import '../models/pending_change.dart';
 import '../state/app_state.dart';
+import '../utils/contribution_scoring.dart';
 import '../utils/normalizer.dart';
 import 'model_detail_screen.dart';
 import 'sheet_import_table_screen.dart';
@@ -22,6 +23,7 @@ class AdminPanelScreen extends StatefulWidget {
 class _AdminPanelScreenState extends State<AdminPanelScreen> {
   List<AppUser> _users = [];
   List<PendingChange> _pending = [];
+  List<PendingChange> _approvedContributions = [];
   List<AuditLogEntry> _auditLogs = [];
   DocumentSnapshot<Map<String, dynamic>>? _auditLastDoc;
   bool _auditHasMore = false;
@@ -39,6 +41,10 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
   String _auditQuery = '';
   String _auditFilter = 'all';
   String _auditSort = 'newest';
+
+  String _contribQuery = '';
+  String _contribMonth = 'all';
+  String _contribSort = 'points_desc';
 
   @override
   void initState() {
@@ -72,6 +78,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
         auth.fetchAllUsers(),
         auth.fetchPendingChanges(),
         auth.fetchAuditLogsPage(limit: 25),
+        auth.fetchApprovedContributions(),
       ]);
       if (!mounted) return;
       final auditPage = results[2] as ({
@@ -85,6 +92,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
         _auditLogs = auditPage.items;
         _auditLastDoc = auditPage.lastDoc;
         _auditHasMore = auditPage.hasMore;
+        _approvedContributions = results[3] as List<PendingChange>;
         _loading = false;
       });
     } catch (_) {
@@ -1219,7 +1227,7 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
     final canUsers = (actor?.isAdminOrAbove ?? false) || perms.canManageUsers;
 
     return DefaultTabController(
-      length: 3,
+      length: 4,
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Админ-панель'),
@@ -1250,9 +1258,12 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
             ),
           ],
           bottom: TabBar(
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
             tabs: [
               const Tab(text: 'Пользователи'),
               Tab(text: 'Заявки (${_pending.length})'),
+              const Tab(text: 'Баллы'),
               const Tab(text: 'Контроль'),
             ],
           ),
@@ -1505,6 +1516,33 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                                         ),
                                       ),
                                     ],
+                                    const SizedBox(height: 8),
+                                    Builder(
+                                      builder: (_) {
+                                        final tier =
+                                            evaluateCarContribution(req.car);
+                                        return Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 10,
+                                            vertical: 5,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: colors.primary
+                                                .withValues(alpha: 0.12),
+                                            borderRadius:
+                                                BorderRadius.circular(8),
+                                          ),
+                                          child: Text(
+                                            'После одобрения: +${tier.points} очк. (${tier.label})',
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w600,
+                                              color: colors.primary,
+                                            ),
+                                          ),
+                                        );
+                                      },
+                                    ),
                                     const SizedBox(height: 10),
                                     Row(
                                       children: [
@@ -1565,7 +1603,10 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                     },
                   ),
 
-                  // 3. Audit Log Tab
+                  // 3. Contributions & Discounts Tab
+                  _buildContributionsTab(),
+
+                  // 4. Audit Log Tab
                   Builder(
                     builder: (_) {
                       final logs = _filteredAudit();
@@ -1732,6 +1773,386 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                 label: const Text('Пользователь'),
               )
             : null,
+      ),
+    );
+  }
+
+  static String _monthKeyFromMillis(int millis) {
+    if (millis <= 0) return '';
+    final d = DateTime.fromMillisecondsSinceEpoch(millis);
+    return '${d.year}-${d.month.toString().padLeft(2, '0')}';
+  }
+
+  static String _formatMonthLabel(String key) {
+    final parts = key.split('-');
+    if (parts.length != 2) return key;
+    const months = [
+      'Янв',
+      'Фев',
+      'Мар',
+      'Апр',
+      'Май',
+      'Июн',
+      'Июл',
+      'Авг',
+      'Сен',
+      'Окт',
+      'Ноя',
+      'Дек',
+    ];
+    final m = int.tryParse(parts[1]) ?? 1;
+    final name = (m >= 1 && m <= 12) ? months[m - 1] : parts[1];
+    return '$name ${parts[0]}';
+  }
+
+  Widget _buildContributionsTab() {
+    final colors = Theme.of(context).colorScheme;
+    final k = widget.appState.discountPointsPerPercent;
+    final kLabel = k == k.roundToDouble() ? k.toInt().toString() : k.toString();
+
+    final monthKeys = <String>{};
+    for (final c in _approvedContributions) {
+      final ts = c.reviewedAtMillis > 0 ? c.reviewedAtMillis : c.createdAtMillis;
+      final mk = _monthKeyFromMillis(ts);
+      if (mk.isNotEmpty) monthKeys.add(mk);
+    }
+    final sortedMonths = monthKeys.toList()..sort((a, b) => b.compareTo(a));
+
+    final filteredItems = _approvedContributions.where((c) {
+      if (_contribMonth != 'all') {
+        final ts =
+            c.reviewedAtMillis > 0 ? c.reviewedAtMillis : c.createdAtMillis;
+        if (_monthKeyFromMillis(ts) != _contribMonth) return false;
+      }
+      return true;
+    }).toList();
+
+    final byUser = <String, List<PendingChange>>{};
+    for (final item in filteredItems) {
+      final login = item.proposedBy.trim().isEmpty
+          ? 'Неизвестно'
+          : item.proposedBy.trim();
+      byUser.putIfAbsent(login, () => []).add(item);
+    }
+
+    final q = _contribQuery.trim().toLowerCase();
+    final rows = byUser.entries.where((entry) {
+      if (q.isEmpty) return true;
+      if (entry.key.toLowerCase().contains(q)) return true;
+      return entry.value.any(
+        (c) => c.car.displayTitle.toLowerCase().contains(q),
+      );
+    }).map((entry) {
+      final items = entry.value;
+      final pts = items.fold<int>(0, (s, c) => s + c.effectivePoints);
+      final fullCount =
+          items.where((c) => c.effectiveTier == ContributionTier.full).length;
+      final partialCount =
+          items.where((c) => c.effectiveTier == ContributionTier.partial).length;
+      final canCount =
+          items.where((c) => c.effectiveTier == ContributionTier.canOnly).length;
+      final latestMillis = items.fold<int>(0, (mx, c) {
+        final ts =
+            c.reviewedAtMillis > 0 ? c.reviewedAtMillis : c.createdAtMillis;
+        return ts > mx ? ts : mx;
+      });
+      final discount = calculateDiscountPercent(pts, k);
+      return (
+        login: entry.key,
+        items: items,
+        points: pts,
+        discount: discount,
+        fullCount: fullCount,
+        partialCount: partialCount,
+        canCount: canCount,
+        latestMillis: latestMillis,
+      );
+    }).toList();
+
+    rows.sort((a, b) {
+      return switch (_contribSort) {
+        'count_desc' => b.items.length.compareTo(a.items.length),
+        'recent' => b.latestMillis.compareTo(a.latestMillis),
+        'login_asc' =>
+          a.login.toLowerCase().compareTo(b.login.toLowerCase()),
+        _ => b.points.compareTo(a.points),
+      };
+    });
+
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 4),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              color: colors.surfaceContainerLow,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(
+                color: colors.outlineVariant.withValues(alpha: 0.45),
+              ),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.percent_rounded, size: 18, color: colors.primary),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'S = min(50, floor(P / K)) • K = $kLabel',
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                TextButton(
+                  onPressed: _showQuickEditKDialog,
+                  child: const Text('Изменить K'),
+                ),
+              ],
+            ),
+          ),
+        ),
+        _buildTabToolbar(
+          searchHint: 'Поиск по логину или модели авто',
+          query: _contribQuery,
+          onQueryChanged: (v) => setState(() => _contribQuery = v),
+          filters: [
+            (id: 'all', label: 'Все месяцы'),
+            ...sortedMonths.map((m) => (id: m, label: _formatMonthLabel(m))),
+          ],
+          selectedFilter: _contribMonth,
+          onFilterSelected: (v) => setState(() => _contribMonth = v),
+          sorts: const [
+            (id: 'points_desc', label: 'Больше очков'),
+            (id: 'count_desc', label: 'Больше авто'),
+            (id: 'recent', label: 'Недавние'),
+            (id: 'login_asc', label: 'По логину'),
+          ],
+          selectedSort: _contribSort,
+          onSortSelected: (v) => setState(() => _contribSort = v),
+        ),
+        Expanded(
+          child: rows.isEmpty
+              ? const Center(
+                  child: Text('Пока нет одобренных карточек за период'),
+                )
+              : ListView.builder(
+                  padding: const EdgeInsets.fromLTRB(12, 4, 12, 92),
+                  itemCount: rows.length,
+                  itemBuilder: (_, i) {
+                    final row = rows[i];
+                    return Card(
+                      margin: const EdgeInsets.only(bottom: 8),
+                      child: ListTile(
+                        leading: CircleAvatar(
+                          backgroundColor:
+                              colors.primary.withValues(alpha: 0.14),
+                          child: Text(
+                            '${row.discount}%',
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                              color: colors.primary,
+                            ),
+                          ),
+                        ),
+                        title: Text(
+                          row.login,
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        subtitle: Text(
+                          '${row.points} очк. • ${row.items.length} авто '
+                          '(3×${row.fullCount} / 2×${row.partialCount} / 1×${row.canCount})',
+                        ),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: () => _showUserContributionsSheet(
+                          login: row.login,
+                          items: row.items,
+                          points: row.points,
+                          discount: row.discount,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _showQuickEditKDialog() async {
+    final ctrl = TextEditingController(
+      text: widget.appState.discountPointsPerPercent.toString(),
+    );
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Коэффициент скидки (K)'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text(
+              'Очков за 1% скидки (применяется ко всем пользователям):',
+              style: TextStyle(fontSize: 12.5),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: ctrl,
+              keyboardType:
+                  const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(
+                labelText: 'Значение K',
+                border: OutlineInputBorder(),
+                isDense: true,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              children: [1.0, 1.5, 2.0, 2.5].map((p) {
+                return ActionChip(
+                  label: Text('K = $p'),
+                  onPressed: () => ctrl.text = p.toString(),
+                );
+              }).toList(),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Отмена'),
+          ),
+          FilledButton(
+            onPressed: () async {
+              final parsed =
+                  double.tryParse(ctrl.text.trim().replaceAll(',', '.'));
+              if (parsed == null || parsed <= 0) return;
+              await widget.appState.setDiscountPointsPerPercent(parsed);
+              if (ctx.mounted) Navigator.pop(ctx);
+              if (mounted) setState(() {});
+            },
+            child: const Text('Сохранить'),
+          ),
+        ],
+      ),
+    );
+    ctrl.dispose();
+  }
+
+  void _showUserContributionsSheet({
+    required String login,
+    required List<PendingChange> items,
+    required int points,
+    required int discount,
+  }) {
+    final colors = Theme.of(context).colorScheme;
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (ctx) => DraggableScrollableSheet(
+        expand: false,
+        initialChildSize: 0.72,
+        minChildSize: 0.45,
+        maxChildSize: 0.92,
+        builder: (_, scrollCtrl) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          login,
+                          style: const TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        Text(
+                          '$points очк. • Скидка $discount% • ${items.length} одобр.',
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const Divider(height: 1),
+            Expanded(
+              child: ListView.builder(
+                controller: scrollCtrl,
+                padding: const EdgeInsets.all(12),
+                itemCount: items.length,
+                itemBuilder: (_, idx) {
+                  final req = items[idx];
+                  final tier = req.effectiveTier;
+                  final pts = req.effectivePoints;
+                  final ts = req.reviewedAtMillis > 0
+                      ? req.reviewedAtMillis
+                      : req.createdAtMillis;
+                  final liveCar = widget.appState.allModels.firstWhere(
+                    (m) =>
+                        m.docId == req.targetDocId ||
+                        m.docId == req.car.docId,
+                    orElse: () => req.car,
+                  );
+                  return Card(
+                    margin: const EdgeInsets.only(bottom: 8),
+                    child: ListTile(
+                      title: Text(
+                        req.car.displayTitle,
+                        style: const TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      subtitle: Text(
+                        '${req.isAdd ? 'Новая' : 'Правка'} • ${tier.label} • ${_formatDateOnly(ts)}',
+                      ),
+                      trailing: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: colors.primary.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          '+$pts очк.',
+                          style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            color: colors.primary,
+                          ),
+                        ),
+                      ),
+                      onTap: () {
+                        Navigator.push(
+                          context,
+                          MaterialPageRoute(
+                            builder: (_) => ModelDetailScreen(
+                              appState: widget.appState,
+                              car: liveCar,
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
