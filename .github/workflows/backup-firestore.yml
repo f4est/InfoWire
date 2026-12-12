@@ -1,9 +1,7 @@
 name: Weekly Encrypted Firestore Backup
 
 on:
-  schedule:
-    # Every Sunday 22:00 UTC = Monday 03:00 Asia/Almaty
-    - cron: '0 22 * * 0'
+  # Triggered on schedule by external cron (cron-job.org) or manually
   workflow_dispatch:
 
 permissions:

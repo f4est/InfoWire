@@ -96,7 +96,7 @@ class TariffsAndContactCard extends StatelessWidget {
     ('1 месяц', '3500 ₸'),
     ('3 месяца', '9000 ₸'),
     ('1 год', '30000 ₸'),
-    ('На постоянку', '50000 ₸'),
+    ('Безлимит', '50000 ₸'),
   ];
 
   @override
@@ -123,21 +123,6 @@ class TariffsAndContactCard extends StatelessWidget {
                 child: Text(
                   'Тарифы доступа',
                   style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: scheme.primary.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: Text(
-                  '1 аккаунт — 1 устройство',
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    color: scheme.primary,
-                  ),
                 ),
               ),
             ],
@@ -201,7 +186,8 @@ class TariffsAndContactCard extends StatelessWidget {
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
-                    'Добавляй новые машины в базу и получай скидку — до 50%',
+                    'Добавляй новые машины в базу и получай скидку — до 50%\n'
+                    'Скидка действует со следующего месяца и распространяется только на месячную подписку.',
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,

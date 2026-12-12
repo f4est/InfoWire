@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'screens/home_shell.dart';
 import 'screens/login_screen.dart';
-import 'services/app_update_service.dart';
 import 'services/firestore_sync_service.dart';
 import 'services/local_cache_service.dart';
 import 'state/app_state.dart';
@@ -29,18 +28,13 @@ class InfoWireApp extends StatefulWidget {
 }
 
 class _InfoWireAppState extends State<InfoWireApp> with WidgetsBindingObserver {
-  final _updateService = AppUpdateService();
   final _navKey = GlobalKey<NavigatorState>();
-  bool _checkingNightUpdate = false;
   bool _obscureContent = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _maybeRunNightUpdateCheck();
-    });
   }
 
   @override
@@ -63,63 +57,6 @@ class _InfoWireAppState extends State<InfoWireApp> with WidgetsBindingObserver {
         widget.appState.syncNow(silent: true);
       }
       widget.appState.checkForAppUpdate(silent: true);
-      _maybeRunNightUpdateCheck();
-    }
-  }
-
-  Future<void> _maybeRunNightUpdateCheck() async {
-    if (_checkingNightUpdate) return;
-    final now = DateTime.now();
-    // Night window: 23:00 - 06:00
-    final inNightWindow = now.hour >= 23 || now.hour < 6;
-    if (!inNightWindow) return;
-
-    final enabled = await widget.appState.cacheService.getNightAutoUpdate();
-    if (!enabled) return;
-
-    final dayKey = '${now.year}-${now.month}-${now.day}';
-    final lastDay = await widget.appState.cacheService.getLastNightCheckDay();
-    if (lastDay == dayKey) return;
-
-    _checkingNightUpdate = true;
-    try {
-      await widget.appState.cacheService.setLastNightCheckDay(dayKey);
-      final info = await _updateService.checkForUpdate(
-        LocalCacheService.defaultGithubRepo,
-      );
-      if (!info.hasUpdate || !mounted) return;
-      final ctx = _navKey.currentContext;
-      if (ctx == null || !ctx.mounted) return;
-
-      showDialog<void>(
-        context: ctx,
-        builder: (dCtx) => AlertDialog(
-          title: Text('Доступно обновление v${info.latestVersion}'),
-          content: const Text(
-            'Найдена новая версия InfoWire. Скачать и установить сейчас?',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dCtx),
-              child: const Text('Позже'),
-            ),
-            FilledButton(
-              onPressed: () {
-                Navigator.pop(dCtx);
-                _updateService.downloadAndInstallApk(
-                  apkUrl: info.apkDownloadUrl,
-                  onProgress: (_) {},
-                );
-              },
-              child: const Text('Установить'),
-            ),
-          ],
-        ),
-      );
-    } catch (_) {
-      // Ignore silent night update check errors
-    } finally {
-      _checkingNightUpdate = false;
     }
   }
 
@@ -240,21 +177,34 @@ class _InfoWireAppState extends State<InfoWireApp> with WidgetsBindingObserver {
           darkTheme: buildTheme(darkScheme),
           themeMode: state.themeMode,
           builder: (context, child) {
-            if (_obscureContent && state.isLoggedIn && state.isScreenProtected) {
-              return ColoredBox(
-                color: Theme.of(context).colorScheme.surface,
-                child: const Center(
-                  child: Icon(Icons.lock_outline, size: 54),
-                ),
+            final content = child ?? const SizedBox.shrink();
+            final scaled = (state.fontScale - 1.0).abs() < 0.01
+                ? content
+                : MediaQuery(
+                    data: MediaQuery.of(context).copyWith(
+                      textScaler: TextScaler.linear(state.fontScale),
+                    ),
+                    child: content,
+                  );
+
+            if (_obscureContent &&
+                state.isLoggedIn &&
+                state.isScreenProtected) {
+              return Stack(
+                children: [
+                  scaled,
+                  Positioned.fill(
+                    child: ColoredBox(
+                      color: Theme.of(context).colorScheme.surface,
+                      child: const Center(
+                        child: Icon(Icons.lock_outline, size: 54),
+                      ),
+                    ),
+                  ),
+                ],
               );
             }
-            final content = child ?? const SizedBox.shrink();
-            if ((state.fontScale - 1.0).abs() < 0.01) return content;
-            final mq = MediaQuery.of(context);
-            return MediaQuery(
-              data: mq.copyWith(textScaler: TextScaler.linear(state.fontScale)),
-              child: content,
-            );
+            return scaled;
           },
           home: homeWidget,
         );

@@ -21,7 +21,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final _updateService = AppUpdateService();
 
   String _appVersion = '...';
-  bool _nightAutoUpdate = true;
   bool _checkingUpdate = false;
   bool _downloadingApk = false;
   double _downloadProgress = 0;
@@ -39,11 +38,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Future<void> _loadInitial() async {
     final version = await _updateService.getCurrentVersion();
-    final night = await widget.appState.cacheService.getNightAutoUpdate();
     if (!mounted) return;
     setState(() {
       _appVersion = version;
-      _nightAutoUpdate = night;
     });
     if (widget.appState.currentUser?.isAdminOrAbove ?? false) {
       await _loadSyncLogs();
@@ -649,31 +646,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       '${state.tr('current_version')}: $_appVersion',
                       style: const TextStyle(fontWeight: FontWeight.w600),
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      state.isScreenProtected
-                          ? state.tr('security_status')
-                          : 'Скриншоты разрешены для этого профиля',
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: state.isScreenProtected
-                                ? Colors.green
-                                : colors.primary,
-                            fontWeight: FontWeight.w600,
-                          ),
-                    ),
-                    const SizedBox(height: 6),
-                    SwitchListTile(
-                      contentPadding: EdgeInsets.zero,
-                      dense: true,
-                      title: Text(state.tr('night_check')),
-                      subtitle: Text(state.tr('night_check_sub')),
-                      value: _nightAutoUpdate,
-                      onChanged: (v) async {
-                        setState(() => _nightAutoUpdate = v);
-                        await widget.appState.cacheService.setNightAutoUpdate(v);
-                      },
-                    ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 10),
                     FilledButton.tonalIcon(
                       onPressed: _checkingUpdate ? null : _checkAppUpdate,
                       icon: _checkingUpdate
@@ -961,8 +934,6 @@ class _ContributionDiscountCard extends StatelessWidget {
     final items = state.myApprovedContributions;
     final points = state.myContributionPoints;
     final discount = state.myDiscountPercent;
-    final k = state.discountPointsPerPercent;
-    final kLabel = k == k.roundToDouble() ? k.toInt().toString() : k.toString();
 
     return Container(
       padding: const EdgeInsets.all(14),
@@ -1080,7 +1051,7 @@ class _ContributionDiscountCard extends StatelessWidget {
           const SizedBox(height: 10),
           Text(
             'Полная карточка = 3 очк. • Частичная = 2 очк. • Только CAN = 1 очк.\n'
-            'Потолок скидки: 50% (сейчас K = $kLabel очк. за 1%, только одобренные модератором).',
+            'Потолок скидки: 50% (только одобренные модератором). Скидка действует со следующего месяца и распространяется только на месячную подписку.',
             style: TextStyle(
               fontSize: 11.5,
               color: colors.onSurfaceVariant,

@@ -308,8 +308,7 @@ class BrandModelPickerScreenState extends State<BrandModelPickerScreen> {
                           ),
                         ),
                       ),
-                      if ((state.currentUser?.isAdminOrAbove ?? false) ||
-                          state.permissions.canUploadPhotos) ...[
+                      if (state.currentUser?.isAdminOrAbove ?? false) ...[
                         const SizedBox(width: 6),
                         IconButton.outlined(
                           tooltip: 'Загрузить значок марки',
