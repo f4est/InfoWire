@@ -1806,15 +1806,28 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
     final k = widget.appState.discountPointsPerPercent;
     final kLabel = k == k.roundToDouble() ? k.toInt().toString() : k.toString();
 
+    final existingIds = widget.appState.allModels.isNotEmpty
+        ? widget.appState.allModels.map((m) => m.docId).toSet()
+        : null;
+    final activeContributions = existingIds == null
+        ? _approvedContributions
+        : _approvedContributions
+            .where(
+              (c) =>
+                  existingIds.contains(c.targetDocId) ||
+                  existingIds.contains(c.car.docId),
+            )
+            .toList();
+
     final monthKeys = <String>{};
-    for (final c in _approvedContributions) {
+    for (final c in activeContributions) {
       final ts = c.reviewedAtMillis > 0 ? c.reviewedAtMillis : c.createdAtMillis;
       final mk = _monthKeyFromMillis(ts);
       if (mk.isNotEmpty) monthKeys.add(mk);
     }
     final sortedMonths = monthKeys.toList()..sort((a, b) => b.compareTo(a));
 
-    final filteredItems = _approvedContributions.where((c) {
+    final filteredItems = activeContributions.where((c) {
       if (_contribMonth != 'all') {
         final ts =
             c.reviewedAtMillis > 0 ? c.reviewedAtMillis : c.createdAtMillis;
@@ -2214,8 +2227,8 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                           ),
                         ),
                       ),
-                      onTap: () {
-                        Navigator.push(
+                      onTap: () async {
+                        await Navigator.push(
                           context,
                           MaterialPageRoute(
                             builder: (_) => ModelDetailScreen(
@@ -2224,6 +2237,14 @@ class _AdminPanelScreenState extends State<AdminPanelScreen> {
                             ),
                           ),
                         );
+                        if (!mounted) return;
+                        final stillExists = widget.appState.allModels.any(
+                          (m) => m.docId == liveCar.docId,
+                        );
+                        if (!stillExists && ctx.mounted) {
+                          Navigator.pop(ctx);
+                        }
+                        await _loadAll(silent: true);
                       },
                     ),
                   );

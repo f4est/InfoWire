@@ -740,6 +740,42 @@ class AuthService {
     );
   }
 
+  Future<void> cleanupForDeletedCar({
+    required String docId,
+    required String adminLogin,
+    CarModel? deletedCar,
+  }) async {
+    final cleanId = docId.trim();
+    if (cleanId.isEmpty) return;
+    try {
+      final db = FirebaseFirestore.instance;
+      final snap = await db
+          .collection(_pendingCollection)
+          .where('targetDocId', isEqualTo: cleanId)
+          .get();
+
+      if (snap.docs.isNotEmpty) {
+        final batch = db.batch();
+        for (final doc in snap.docs) {
+          batch.delete(doc.reference);
+        }
+        await batch.commit();
+      }
+
+      if (deletedCar != null) {
+        final urls = deletedCar.allCloudinaryUrls().toList();
+        if (urls.isNotEmpty) {
+          await db.collection(_mediaCleanupCollection).add({
+            'urls': urls,
+            'reason': 'deleted_car',
+            'deletedBy': adminLogin,
+            'createdAt': FieldValue.serverTimestamp(),
+          });
+        }
+      }
+    } catch (_) {}
+  }
+
   Future<void> logAudit({
     required String actorLogin,
     required String action,

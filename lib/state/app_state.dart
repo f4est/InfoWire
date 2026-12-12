@@ -140,8 +140,22 @@ class AppState extends ChangeNotifier {
   bool get rawWatermarkEnabled => _watermarkEnabled;
   double get discountPointsPerPercent => _discountPointsPerPercent;
   List<PendingChange> get myApprovedContributions => _myApprovedContributions;
-  int get myContributionPoints =>
-      _myApprovedContributions.fold<int>(0, (total, c) => total + c.effectivePoints);
+  List<PendingChange> get activeApprovedContributions {
+    if (_allModels.isEmpty) return _myApprovedContributions;
+    final existingIds = _allModels.map((m) => m.docId).toSet();
+    return _myApprovedContributions
+        .where(
+          (c) =>
+              existingIds.contains(c.targetDocId) ||
+              existingIds.contains(c.car.docId),
+        )
+        .toList();
+  }
+
+  int get myContributionPoints => activeApprovedContributions.fold<int>(
+        0,
+        (total, c) => total + c.effectivePoints,
+      );
   int get myDiscountPercent =>
       calculateDiscountPercent(myContributionPoints, _discountPointsPerPercent);
 
@@ -843,11 +857,23 @@ class AppState extends ChangeNotifier {
   }
 
   Future<String?> deleteModel(String docId, {String title = ''}) async {
+    final idx = _allModels.indexWhere((m) => m.docId == docId);
+    final deletedCar = idx >= 0 ? _allModels[idx] : null;
     _allModels.removeWhere((m) => m.docId == docId);
+    _myApprovedContributions.removeWhere(
+      (c) => c.targetDocId == docId || c.car.docId == docId,
+    );
     _rebuildDerivedState();
     notifyListeners();
     await cacheService.saveCachedModels(_allModels);
     final err = await syncService.deleteModel(docId);
+    if (err == null) {
+      await authService.cleanupForDeletedCar(
+        docId: docId,
+        adminLogin: _currentUser?.login ?? '',
+        deletedCar: deletedCar,
+      );
+    }
     if (_currentUser != null) {
       await authService.logAudit(
         actorLogin: _currentUser!.login,

@@ -898,6 +898,14 @@ function openCarModal(car) {
     $('modal-del-car').onclick = async () => {
       if (!confirm(`Удалить «${car.brand} ${car.model}»?`)) return;
       await deleteDoc(doc(db, 'car_models', car.docId));
+      try {
+        const pSnap = await getDocs(
+          query(collection(db, 'pending_changes'), where('targetDocId', '==', car.docId))
+        );
+        for (const pDoc of pSnap.docs) {
+          await deleteDoc(pDoc.ref);
+        }
+      } catch (_) {}
       await logAudit('Удалил модель', `${car.brand} ${car.model}`);
       $('detail-modal').classList.add('hidden');
       await loadData();

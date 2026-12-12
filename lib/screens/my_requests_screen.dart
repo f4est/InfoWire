@@ -66,8 +66,22 @@ class _MyRequestsScreenState extends State<MyRequestsScreen> {
                   itemCount: _items.length,
                   itemBuilder: (_, i) {
                     final item = _items[i];
+                    final liveIndex = widget.appState.allModels.indexWhere(
+                      (m) =>
+                          m.docId == item.targetDocId ||
+                          m.docId == item.car.docId,
+                    );
+                    final isDeletedApproved = item.status == 'approved' &&
+                        widget.appState.allModels.isNotEmpty &&
+                        liveIndex < 0;
+
                     final (statusLabel, statusColor, statusIcon) =
                         switch (item.status) {
+                      'approved' when isDeletedApproved => (
+                          'Удалено из базы',
+                          Colors.grey,
+                          Icons.delete_outline,
+                        ),
                       'approved' => (
                           'Одобрено',
                           Colors.green,
@@ -96,19 +110,35 @@ class _MyRequestsScreenState extends State<MyRequestsScreen> {
                         subtitle: Text(
                           '${item.isAdd ? "Добавление" : "Правка"} • $statusLabel • ${_formatTime(item.createdAtMillis)}',
                         ),
-                        trailing: const Icon(Icons.chevron_right),
-                        onTap: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => ModelDetailScreen(
-                                appState: widget.appState,
-                                car: item.car,
-                                readOnlyPreview: true,
-                              ),
-                            ),
-                          );
-                        },
+                        trailing: isDeletedApproved
+                            ? null
+                            : const Icon(Icons.chevron_right),
+                        onTap: isDeletedApproved
+                            ? () {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text(
+                                      'Эта карточка была удалена администратором',
+                                    ),
+                                  ),
+                                );
+                              }
+                            : () {
+                                final carToOpen = liveIndex >= 0
+                                    ? widget.appState.allModels[liveIndex]
+                                    : item.car;
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => ModelDetailScreen(
+                                      appState: widget.appState,
+                                      car: carToOpen,
+                                      readOnlyPreview:
+                                          item.status != 'approved',
+                                    ),
+                                  ),
+                                );
+                              },
                       ),
                     );
                   },

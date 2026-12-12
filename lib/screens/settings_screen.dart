@@ -931,7 +931,7 @@ class _ContributionDiscountCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    final items = state.myApprovedContributions;
+    final items = state.activeApprovedContributions;
     final points = state.myContributionPoints;
     final discount = state.myDiscountPercent;
 
