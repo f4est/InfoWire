@@ -249,7 +249,7 @@ class LocalCacheService {
 
   Future<bool> getAutoSyncOnResume() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(_keyAutoSyncOnResume) ?? true;
+    return prefs.getBool(_keyAutoSyncOnResume) ?? false;
   }
 
   Future<void> setAutoSyncOnResume(bool enabled) async {

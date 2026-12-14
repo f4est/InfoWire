@@ -82,7 +82,9 @@ class AppState extends ChangeNotifier {
   bool _showWireColors = true;
   bool _hideEmptyWires = false;
   double _fontScale = 1.0;
-  bool _autoSyncOnResume = true;
+  bool _autoSyncOnResume = false;
+  int _lastSilentSyncMillis = 0;
+  int _lastContribRefreshMillis = 0;
   bool _watermarkEnabled = false;
   double _discountPointsPerPercent = 1.5;
   List<PendingChange> _myApprovedContributions = [];
@@ -501,9 +503,17 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  Future<void> refreshMyContributions() async {
+  Future<void> refreshMyContributions({bool force = false}) async {
     final login = _currentUser?.login ?? '';
     if (login.isEmpty || !syncService.isFirebaseReady) return;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (!force &&
+        _lastContribRefreshMillis > 0 &&
+        now - _lastContribRefreshMillis <
+            const Duration(minutes: 15).inMilliseconds) {
+      return;
+    }
+    _lastContribRefreshMillis = now;
     final items = await authService.fetchApprovedContributions(proposedBy: login);
     _myApprovedContributions = items;
     notifyListeners();
@@ -526,6 +536,8 @@ class AppState extends ChangeNotifier {
     _currentUser = null;
     _pendingCount = 0;
     _myApprovedContributions = [];
+    _lastSilentSyncMillis = 0;
+    _lastContribRefreshMillis = 0;
     await authService.applyScreenProtection(true);
     notifyListeners();
     await authService.clearSessionLogin();
@@ -551,6 +563,17 @@ class AppState extends ChangeNotifier {
 
   Future<int> syncNow({bool forceFull = false, bool silent = false}) async {
     if (_isSyncing) return 0;
+    final nowMs = DateTime.now().millisecondsSinceEpoch;
+    if (silent &&
+        !forceFull &&
+        _lastSilentSyncMillis > 0 &&
+        nowMs - _lastSilentSyncMillis <
+            const Duration(minutes: 5).inMilliseconds) {
+      return 0;
+    }
+    if (silent && !forceFull) {
+      _lastSilentSyncMillis = nowMs;
+    }
     _isSyncing = true;
     if (!silent) _lastSyncError = null;
     notifyListeners();
@@ -640,13 +663,11 @@ class AppState extends ChangeNotifier {
       final db = FirebaseFirestore.instance;
       final sinceMs = _lastSyncMillis > 0
           ? (_lastSyncMillis - 5000).clamp(0, _lastSyncMillis)
-          : DateTime.now().subtract(const Duration(minutes: 5)).millisecondsSinceEpoch;
-      final modelsQuery = _allModels.isNotEmpty
-          ? db.collection('car_models').where(
-                'updatedAt',
-                isGreaterThan: Timestamp.fromMillisecondsSinceEpoch(sinceMs),
-              )
-          : db.collection('car_models');
+          : DateTime.now().millisecondsSinceEpoch;
+      final modelsQuery = db.collection('car_models').where(
+            'updatedAt',
+            isGreaterThan: Timestamp.fromMillisecondsSinceEpoch(sinceMs),
+          );
 
       _modelsSub = modelsQuery.snapshots().listen(
         (snap) {

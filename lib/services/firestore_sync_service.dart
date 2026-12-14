@@ -102,6 +102,7 @@ class FirestoreSyncService {
       List<TrackerGuide>? bundleTrackers;
       Map<String, String>? bundleLogos;
 
+      var loadedFromBundle = false;
       if (lastSync == 0 ||
           currentModels.length < 20 ||
           forceFull ||
@@ -121,8 +122,42 @@ class FirestoreSyncService {
             }
             bundleTrackers = bundle.trackers;
             bundleLogos = bundle.brandLogos;
+            loadedFromBundle = true;
           }
         }
+      }
+
+      // Never allow 100+ new users to fall back to an unbounded 2300+ doc
+      // Firestore collection scan if the free CDN bundle temporarily failed.
+      if (lastSync == 0 && !forceFull && baseMap.isEmpty) {
+        return SyncResult(
+          models: currentModels,
+          updatedCount: 0,
+          error: 'Не удалось загрузить снимок базы. Нажмите «Обновить базу».',
+        );
+      }
+
+      // If we just hydrated from a fresh CDN bundle (non-manual), skip the
+      // extra Firestore query right away; realtime delta listener covers live edits.
+      if (loadedFromBundle && !forceFull) {
+        final mergedBundle = baseMap.values.toList()
+          ..sort((a, b) {
+            final brandCmp = a.brandNormalized.compareTo(b.brandNormalized);
+            if (brandCmp != 0) return brandCmp;
+            final modelCmp = a.modelNormalized.compareTo(b.modelNormalized);
+            if (modelCmp != 0) return modelCmp;
+            return a.yearNormalized.compareTo(b.yearNormalized);
+          });
+        await _cache.saveCachedModels(mergedBundle);
+        await _cache.setLastSyncMillis(
+          lastSync > 0 ? lastSync : DateTime.now().millisecondsSinceEpoch,
+        );
+        return SyncResult(
+          models: mergedBundle,
+          updatedCount: 0,
+          trackers: bundleTrackers,
+          brandLogos: bundleLogos,
+        );
       }
 
       Query<Map<String, dynamic>> query = db.collection(_collection);
