@@ -98,15 +98,21 @@ class FirestoreSyncService {
       final nowMs = DateTime.now().millisecondsSinceEpoch;
       final isStale = lastSync > 0 &&
           (nowMs - lastSync) > const Duration(hours: 20).inMilliseconds;
+      final hasMojibake = _hasMojibake(currentModels);
       List<TrackerGuide>? bundleTrackers;
       Map<String, String>? bundleLogos;
 
-      if (lastSync == 0 || currentModels.length < 20 || forceFull || isStale) {
+      if (lastSync == 0 ||
+          currentModels.length < 20 ||
+          forceFull ||
+          isStale ||
+          hasMojibake) {
         final bundle = await _tryLoadCdnBundle();
         if (bundle != null && bundle.models.isNotEmpty) {
           if (bundle.generatedAtMillis > lastSync ||
               bundle.models.length > baseMap.length ||
-              forceFull) {
+              forceFull ||
+              hasMojibake) {
             for (final m in bundle.models) {
               baseMap[m.docId] = m;
             }
@@ -299,6 +305,18 @@ class FirestoreSyncService {
   static const _cdnBundleUrl =
       'https://cdn.jsdelivr.net/gh/f4est/InfoWire@media/cars_bundle.json';
 
+  static bool _hasMojibake(List<CarModel> models) {
+    for (final m in models) {
+      final sample = '${m.side.raw}${m.fuelPump.raw}${m.canH.raw}';
+      if (sample.contains('Ð') ||
+          sample.contains('Đ') ||
+          sample.contains('Ñ')) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   Future<
       ({
         List<CarModel> models,
@@ -311,8 +329,9 @@ class FirestoreSyncService {
         final res = await http
             .get(Uri.parse(url))
             .timeout(const Duration(seconds: 12));
-        if (res.statusCode == 200 && res.body.isNotEmpty) {
-          final parsed = await compute(_parseCdnBundleIsolate, res.body);
+        if (res.statusCode == 200 && res.bodyBytes.isNotEmpty) {
+          final body = utf8.decode(res.bodyBytes);
+          final parsed = await compute(_parseCdnBundleIsolate, body);
           if (parsed != null && parsed.models.isNotEmpty) return parsed;
         }
       } catch (_) {}

@@ -118,8 +118,8 @@ class _SheetImportTableScreenState extends State<SheetImportTableScreen> {
           final res = await http
               .get(Uri.parse(url))
               .timeout(const Duration(seconds: 8));
-          if (res.statusCode == 200 && res.body.isNotEmpty) {
-            final decoded = jsonDecode(res.body);
+          if (res.statusCode == 200 && res.bodyBytes.isNotEmpty) {
+            final decoded = jsonDecode(utf8.decode(res.bodyBytes));
             if (decoded is Map && decoded['rows'] is List) {
               loadedRows = (decoded['rows'] as List)
                   .whereType<Map>()
