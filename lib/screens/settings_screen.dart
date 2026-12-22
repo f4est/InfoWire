@@ -83,16 +83,24 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _downloadAndInstall() async {
-    final url = _releaseInfo?.apkDownloadUrl ?? '';
-    if (url.isEmpty) return;
+    final info = _releaseInfo;
+    final url = info?.apkDownloadUrl ?? '';
+    if (info == null || url.isEmpty) return;
 
     setState(() {
       _downloadingApk = true;
       _downloadProgress = 0;
     });
     try {
+      final appState = widget.appState;
+      if (appState.isUpdateReadyToInstall &&
+          appState.availableUpdate?.latestVersion == info.latestVersion) {
+        await appState.startOneTapUpdate();
+        return;
+      }
       await _updateService.downloadAndInstallApk(
         apkUrl: url,
+        version: info.latestVersion,
         onProgress: (p) {
           if (mounted) setState(() => _downloadProgress = p);
         },

@@ -198,6 +198,27 @@ class AppUpdateService {
     }
   }
 
+  Future<bool> _isValidApkFile(File file) async {
+    try {
+      if (!await file.exists()) return false;
+      final len = await file.length();
+      if (len < 1000000) return false;
+      final raf = await file.open();
+      try {
+        final header = await raf.read(4);
+        return header.length == 4 &&
+            header[0] == 0x50 &&
+            header[1] == 0x4B &&
+            header[2] == 0x03 &&
+            header[3] == 0x04;
+      } finally {
+        await raf.close();
+      }
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Fallback HTTP downloader with Range resume support & versioned cache.
   Future<void> downloadAndInstallApk({
     required String apkUrl,
@@ -207,13 +228,19 @@ class AppUpdateService {
     final cleanVer = version.replaceAll(RegExp(r'[^a-zA-Z0-9._-]'), '_');
     final dir = await getTemporaryDirectory();
     final finalFile = File('${dir.path}/infowire_v$cleanVer.apk');
-    if (await finalFile.exists() && await finalFile.length() > 1000000) {
+    final partFile = File('${dir.path}/infowire_v$cleanVer.apk.part');
+
+    if (cleanVer == 'latest') {
+      if (await finalFile.exists()) await finalFile.delete();
+      if (await partFile.exists()) await partFile.delete();
+    } else if (await _isValidApkFile(finalFile)) {
       onProgress(1.0);
       await installApkFile(finalFile.path);
       return;
+    } else if (await finalFile.exists()) {
+      await finalFile.delete();
     }
 
-    final partFile = File('${dir.path}/infowire_v$cleanVer.apk.part');
     final existingBytes = await partFile.exists() ? await partFile.length() : 0;
 
     final client = http.Client();
@@ -249,6 +276,13 @@ class AppUpdateService {
       await sink.flush();
       await sink.close();
 
+      if ((totalBytes > 0 && received != totalBytes) ||
+          !await _isValidApkFile(partFile)) {
+        if (await partFile.exists()) await partFile.delete();
+        throw Exception('Загруженный APK повреждён, попробуйте ещё раз');
+      }
+
+      if (await finalFile.exists()) await finalFile.delete();
       await partFile.rename(finalFile.path);
       await installApkFile(finalFile.path);
     } finally {
