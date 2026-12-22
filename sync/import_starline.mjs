@@ -327,10 +327,29 @@ async function main() {
             rec.keyInfo.docId
           );
           let finalChanged = changed;
+          const isStarlineCarCdn = (u) =>
+            typeof u === 'string' && u.includes('/cars/starline_');
+          const curPhotos = Array.isArray(existing?.photos)
+            ? existing.photos
+            : [];
+          const leakedAutoUrl =
+            [existing?.photoUrl, ...curPhotos].find(isStarlineCarCdn) || '';
+          if (leakedAutoUrl) {
+            const cleanedPhotos = curPhotos.filter((u) => !isStarlineCarCdn(u));
+            patch.photos = cleanedPhotos;
+            patch.photoUrl = isStarlineCarCdn(existing?.photoUrl)
+              ? cleanedPhotos[0] || ''
+              : existing?.photoUrl || '';
+            if (!existing?.autoPhotoUrl) {
+              patch.autoPhotoUrl = leakedAutoUrl;
+            }
+            finalChanged = true;
+          }
           const hasAnyPhoto =
-            Boolean(existing?.photoUrl) ||
-            (Array.isArray(existing?.photos) && existing.photos.length > 0) ||
-            Boolean(existing?.autoPhotoUrl);
+            Boolean(patch.photoUrl ?? existing?.photoUrl) ||
+            (Array.isArray(patch.photos ?? existing?.photos) &&
+              (patch.photos ?? existing?.photos).length > 0) ||
+            Boolean(patch.autoPhotoUrl ?? existing?.autoPhotoUrl);
           if (!hasAnyPhoto) {
             let autoUrl = imageRel
               ? await saveStarlineAutoPhoto({

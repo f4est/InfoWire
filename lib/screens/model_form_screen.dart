@@ -91,8 +91,8 @@ class _ModelFormScreenState extends State<ModelFormScreen> {
     }
 
     if (c != null) {
-      _photos.addAll(c.allPhotos);
-      _mainPhotoUrl = c.mainPhotoUrl;
+      _photos.addAll(c.userPhotos);
+      _mainPhotoUrl = c.userPhotos.isNotEmpty ? c.userPhotos.first : '';
     }
     _notesCtrl = TextEditingController(text: c?.notes ?? '');
     _mainByCtrl = TextEditingController(text: c?.mainBy ?? '');
@@ -262,8 +262,10 @@ class _ModelFormScreenState extends State<ModelFormScreen> {
         photoUrl: _wirePhotos['canMinus'] ?? '',
       ),
       side: WireField.fromRaw(_sideCtrl.text),
+      starlineSections: widget.existingCar?.starlineSections ?? const [],
       photoUrl: _mainPhotoUrl.trim(),
       photos: List<String>.from(_photos),
+      autoPhotoUrl: widget.existingCar?.autoPhotoUrl ?? '',
       notes: _notesCtrl.text.trim(),
       isManuallyEdited: true,
       source: widget.existingCar?.source ?? 'app',

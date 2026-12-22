@@ -474,10 +474,7 @@ class _ModelDetailScreenState extends State<ModelDetailScreen> {
                                   builder: (context) {
                                     final canPhotos =
                                         _extractCanTabPhotos(current);
-                                    final mainCanPhoto =
-                                        canPhotos.mainPhoto.isNotEmpty
-                                            ? canPhotos.mainPhoto
-                                            : current.mainPhotoUrl;
+                                    final mainCanPhoto = canPhotos.mainPhoto;
                                     WireField withCanPhoto(
                                       WireField f,
                                       String fallbackPhoto,
@@ -498,17 +495,11 @@ class _ModelDetailScreenState extends State<ModelDetailScreen> {
                                         if (mainCanPhoto.isNotEmpty)
                                           _CanMainPhotoCard(
                                             photoUrl: mainCanPhoto,
-                                            photoCount: canPhotos.allPhotos.isNotEmpty
-                                                ? canPhotos.allPhotos.length
-                                                : current.allPhotos.length,
-                                            title: canPhotos.mainPhoto.isNotEmpty
-                                                ? widget.appState.tr('main_can_photo')
-                                                : widget.appState.tr('main_photo'),
+                                            photoCount: canPhotos.allPhotos.length,
+                                            title: widget.appState.tr('main_can_photo'),
                                             onTap: () => _openFullScreenGallery(
                                               context,
-                                              canPhotos.allPhotos.isNotEmpty
-                                                  ? canPhotos.allPhotos
-                                                  : current.allPhotos,
+                                              canPhotos.allPhotos,
                                               title:
                                                   '${current.displayTitle} — CAN',
                                             ),
